@@ -23,7 +23,7 @@ import type {
   RunSnapshot,
 } from "./types";
 
-const STORAGE_KEY = "verdict.state.v1";
+const STORAGE_KEY = "verdict.state.v2";
 
 /**
  * The bytes live here, outside React state, for the length of the tab. Nothing
@@ -146,31 +146,50 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
     }
   }, [file, resolution, rows, presetId, dirty, run]);
 
-  const setFile = useCallback((picked: File) => {
-    const check = checkFile({ name: picked.name, size: picked.size, type: picked.type });
-    if (!check.ok) {
-      fileBytes = null;
-      setFileMeta(null);
-      setFileError({ code: check.code, message: check.message });
-      return;
-    }
-    fileBytes = picked;
-    setFileError(null);
-    setFileMeta(check.meta);
-    setRun(null);
-    setStatus("idle");
-    // Page count and duration are what the token estimate needs; file size alone
-    // under-counts a text PDF by more than an order of magnitude.
-    void measureFile(picked, check.meta).then((measured) => {
-      if (fileBytes !== picked) return;
-      setFileMeta((current) => (current ? { ...current, ...measured } : current));
-    });
-  }, []);
+  const setFile = useCallback(
+    (picked: File) => {
+      const check = checkFile({ name: picked.name, size: picked.size, type: picked.type });
+      // Uploading a different document starts a fresh checklist. Without this,
+      // preset or sample rows from the previous document stayed in state and
+      // appeared prefilled on the Questions screen.
+      const hadFile = file !== null;
+      const clearQuestions = () => {
+        setRows([]);
+        setPresetId(null);
+        setDirty(false);
+      };
+
+      if (!check.ok) {
+        fileBytes = null;
+        setFileMeta(null);
+        if (hadFile) clearQuestions();
+        setFileError({ code: check.code, message: check.message });
+        return;
+      }
+
+      if (hadFile) clearQuestions();
+      fileBytes = picked;
+      setFileError(null);
+      setFileMeta(check.meta);
+      setRun(null);
+      setStatus("idle");
+      // Page count and duration are what the token estimate needs; file size alone
+      // under-counts a text PDF by more than an order of magnitude.
+      void measureFile(picked, check.meta).then((measured) => {
+        if (fileBytes !== picked) return;
+        setFileMeta((current) => (current ? { ...current, ...measured } : current));
+      });
+    },
+    [file]
+  );
 
   const clearFile = useCallback(() => {
     fileBytes = null;
     setFileMeta(null);
     setFileError(null);
+    setRows([]);
+    setPresetId(null);
+    setDirty(false);
     setRun(null);
     setStatus("idle");
   }, []);

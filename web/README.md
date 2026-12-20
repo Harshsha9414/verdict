@@ -40,6 +40,7 @@ Or from the repository root: `docker compose up --build` (only port 3000 is publ
 ## Integration notes
 
 - The frontend keeps the file in memory for the submit call; the question rows and last run snapshot live in `sessionStorage` so a reload does not lose the results screen.
+- Selecting a new document (or removing the file) clears the question rows, preset and last run, so sample or preset questions never carry into a different upload. Changing resolution keeps the questions.
 - On submit, the file part is sent with the resolved MIME type (so Safari/Windows quirks are fixed before the proxy sees them), `resolution` is omitted for audio, and the token-estimate ratio is logged as a number only. The fetch aborts after 130 seconds with a clear message.
 - The token estimator measures PDF pages from the file bytes (with `/Count` and byte-size fallbacks) and audio/video duration from metadata, then applies the measured constants in `lib/tokens.ts`; it lands within 6% on the five test PDFs and falls back to a byte estimate with an explicit UI note when metadata can't be read.
 - Choice questions send each option's label as its criteria description; empty options and empty score levels are rejected before submit.
