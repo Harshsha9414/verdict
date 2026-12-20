@@ -27,6 +27,7 @@ const (
 	rateLimitedMessage = "The free tier allows 200 requests and 50,000 tokens a minute. Try again in about a minute."
 	timeoutMessage     = "Google did not answer within two minutes. A large video or PDF is the usual cause."
 	upstreamMessage    = "Google returned an unexpected response. Nothing was stored. Try again shortly."
+	rejectedMessage    = "Google rejected the request. The usual cause is a file and question set larger than the 262,144 token window; split the file and try again. Nothing was stored."
 	bodyLimitMessage   = "The request is larger than the 110 MB request limit. Nothing was uploaded."
 )
 
@@ -300,6 +301,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(ErrUpstreamTimeout, timeoutMessage)
 		case errors.As(err, &upErr):
 			meta.upstreamStatus = upErr.Status
+			if upErr.Status == http.StatusBadRequest {
+				// A 400 from Google is our request being invalid, not a gateway
+				// fault: an over-window input must not look like an outage.
+				fail(ErrUpstreamRejected, rejectedMessage)
+				return
+			}
 			fail(ErrUpstreamError, upstreamMessage)
 		default:
 			fail(ErrUpstreamError, upstreamMessage)

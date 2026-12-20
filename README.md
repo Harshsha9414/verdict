@@ -31,6 +31,13 @@ A single-request checklist runner on **Gemini Decision 2** — upload one docume
 
 The spec lives in [`verdict-prd-2762b29c.md`](./verdict-prd-2762b29c.md).
 
+### What was built in this repository
+
+- **Go proxy** (`cmd/decisions`, `internal/`) — request validation, 30-type MIME allowlist, streaming multipart handling, upstream client, and the **error-mapping layer** (`internal/api/errors.go`, `internal/api/handler.go`).
+- **Test suite** — 133 Go test cases covering every documented validation limit, MIME rule, upstream error path, logging hygiene, and body cap.
+- **Measurements** — the synthetic sample generator, live measurement runner, and the token/latency tables below.
+- **Frontend** (`web/`) — the three-screen Next.js app, wired to the Go proxy through the same-origin `/api/decide` route.
+
 ---
 
 <a id="architecture"></a>
@@ -68,7 +75,7 @@ flowchart LR
 # 1. Configure the key (gitignored)
 cp .env.example .env          # set GEMINI_API_KEY=...
 
-# 2. Terminal 1 — Go proxy (:8080, reads .env automatically)
+# 2. Terminal 1 — Go proxy (127.0.0.1:8080, reads .env automatically)
 go run ./cmd/decisions
 
 # 3. Terminal 2 — Next.js frontend (:3000)
@@ -76,6 +83,8 @@ cd web && npm ci && npm run dev
 ```
 
 Open **http://localhost:3000**.
+
+The Go proxy binds loopback by default because it has no authentication of its own; Docker Compose sets `ADDR=":8080"` on its private network. In production, set `PROXY_URL` on the Next.js process (Compose already sets `http://proxy:8080`). `npm run lint` in `web/` runs `tsc --noEmit`.
 
 ### Docker Compose
 
@@ -96,11 +105,12 @@ docker compose down
 
 | | |
 | :--- | :--- |
-| 📤 **Upload** | Drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type` works); 50 MB PDF / 100 MB other caps; exact rejection & oversize copy; byte-based token estimate against the 262,144 window with **150k warn** and **240k hard stop**; Medium/Low resolution toggle for PDFs |
-| 🧱 **Question builder** | Three question types as rows; auto-growing instructions; options for choice; ordered 0-indexed score levels; **Pick one / Tick all that apply** toggle with live compiled count; inline validation next to the submit button; count vs 1,000; preview of the exact keys that will be sent |
+| 📤 **Upload** | Drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type` works); 50 MB PDF / 100 MB other caps; exact rejection & oversize copy; **measured** token estimate (real PDF page count + audio/video duration) against the 262,144 window with **150k warn** and **240k hard stop**; Medium/Low resolution toggle for PDFs |
+| 🧱 **Question builder** | Three question types as rows; auto-growing instructions; options for choice sent with their labels as descriptions; ordered 0-indexed score levels; **Pick one / Tick all that apply** toggle with live compiled count; inline validation next to the submit button; count vs 1,000; preview of the exact keys that will be sent |
 | 📋 **Presets** | Three loadable, fully editable presets — see below |
-| 📈 **Results** | One row per question, in order; yes/no with probability + confidence; choice with winner + stacked distribution strip + expandable option list; score with most-likely level, expected score and per-level bars; tick-all rendered back as one table; one shared **0.70 confidence floor**; **Copy JSON**; loading skeleton, error and empty states |
+| 📈 **Results** | One row per question, in order; yes/no with probability + confidence; choice with winner + stacked distribution strip + expandable option list; score with most-likely level, expected score and per-level bars; tick-all rendered back as one table; one shared **0.70 confidence floor**; **Copy JSON** (clipboard failures handled); loading skeleton, error and empty states |
 | 🔌 **Backend** | Streaming multipart validation, 120 s timeout, no retries, no storage, metadata-only logs, structured error mapping — see [Backend](#backend-go-proxy) |
+| 🚪 **Request guard** | `/api/decide` rejects cross-site requests (`403 forbidden_origin`), requires `PROXY_URL` in production (`500 misconfigured` if missing), and aborts the browser fetch at 130 s |
 | 🎨 **Design** | Near-white paper `#FAFAF7`, ink `#16161A`, one burnt-ochre accent `#8F4E12` used only when attention is required; hairline rules, no gradients, 6 px radius, tabular numerals |
 
 ### Presets
@@ -113,6 +123,14 @@ docker compose down
 
 > The free-tier disclosure banner is intentionally **not** shown in the frontend UI. This project was tested on the free tier — don't upload confidential material with a free-tier key; use a paid key for client work.
 
+### Frontend implementation notes
+
+- **Token estimator** (`web/lib/tokens.ts`): counts real PDF page objects from the file bytes (falling back to the page-tree `/Count` and then file size), reads audio/video duration from metadata, and applies the measured constants below. Within **6%** on all five test PDFs.
+- **Choice questions** send each option's label as its criteria description; empty options and empty score levels are blocked before submit.
+- **Same-origin guard**: `/api/decide` rejects cross-site requests (`403 forbidden_origin`) and returns `500 misconfigured` in production if `PROXY_URL` is missing.
+- **Resilience**: browser fetch aborts after 130 s with a clear message, non-JSON failures are surfaced instead of hanging, and a rejected clipboard write shows `Copy failed`.
+- **Compile to the proxy**: file parts carry the resolved MIME type, audio omits `resolution`, and the estimate-vs-actual token ratio is logged as a number only.
+
 ---
 
 <a id="backend-go-proxy"></a>
@@ -120,9 +138,11 @@ docker compose down
 ## 🛡️ Backend (Go proxy)
 
 ```sh
-go test ./...                 # 132 passing cases across 37 top-level tests
-go run ./cmd/decisions        # :8080 (override with -addr or ADDR)
+go test ./...                 # 133 passing cases across 37 top-level tests
+go run ./cmd/decisions        # 127.0.0.1:8080 by default (override with -addr or ADDR)
 ```
+
+The proxy binds loopback by default because it has no authentication of its own; Docker Compose sets `ADDR=":8080"` on its private network.
 
 `GEMINI_API_KEY` (environment or `.env`) is read only by the server process. The process exits immediately if it is empty; the key is never sent to the browser, never logged, never echoed in errors.
 
@@ -152,6 +172,7 @@ go run ./cmd/decisions        # :8080 (override with -addr or ADDR)
 | `invalid_resolution` | 400 | bad value or not allowed for the block type |
 | `bad_request` | 400 | duplicate or unknown form field |
 | `blocked` | 400 | Google safety block; message is Google's code only |
+| `upstream_rejected` | 400 | Google rejected the request (e.g. input over the 262,144-token window); nothing stored |
 | `file_too_large` | 413 | over 100 MB / 50 MB PDF / 110 MB request body |
 | `unsupported_media_type` | 415 | MIME not allowlisted or type contradicts extension |
 | `empty_file` | 422 | zero-byte / missing file or malformed multipart |
@@ -160,6 +181,8 @@ go run ./cmd/decisions        # :8080 (override with -addr or ADDR)
 | `upstream_timeout` | 504 | 120 s deadline expired |
 | `method_not_allowed` | 405 | not POST |
 | `not_found` | 404 | unknown route |
+
+> The Next.js forwarder adds `forbidden_origin` (403) for cross-site requests and `misconfigured` (500) when `PROXY_URL` is not set in production.
 
 > **Privacy by construction** — 110 MB body cap, streaming multipart reader (nothing spills to disk), no temp files, no cache, `Cache-Control: no-store` on every response, no CORS headers. Logs carry only `request_id`, method, status, `error_code`, `mime_type`, `byte_size`, `upstream_status`, `total_input_tokens`, `elapsed_ms`.
 
@@ -191,11 +214,11 @@ verdict/
 
 ## 🧪 Testing
 
-`go test ./...` — **132 passing cases (37 top-level tests)**.
+`go test ./...` — **133 passing cases (37 top-level tests)**.
 
 | Package | Statement coverage | Highlights |
 | :--- | :---: | :--- |
-| `internal/api` | **87.1%** | success passthrough · 415/413/422/400/405 paths · duplicate & unknown fields · resolution rules · error mapping · logs contain no content |
+| `internal/api` | **87.3%** | success passthrough · 415/413/422/400/405 paths · duplicate & unknown fields · resolution rules · error mapping (incl. upstream 400 → `upstream_rejected`) · logs contain no content |
 | `internal/decisions` | **88.6%** | question/option/level/key rules · wire shape · error mapping · timeout · transport failure |
 | `internal/media` | **76.1%** | every extension↔MIME pair · caps · oversize copy · declared-type check |
 | `cmd/decisions` | **45.9%** | env file loader · `envOr` · `/healthz` methods |
@@ -207,6 +230,8 @@ verdict/
 - ✅ UI → Next → Go → Google: Rental agreement preset live → 8 typed answers, `1146` tokens, `1230 ms`
 - ✅ `.docx` → 415 (before upstream) · one-option choice → 400 · 61.4 MB PDF → 413 exact copy · missing questions → 400 · malformed multipart → 422
 - ✅ `.heic` with empty `File.type` accepted and sent as `image/heic`; audio omits `resolution`
+- ✅ Token estimator: 25-page PDF estimated **18,698** vs measured **18,314** (+2.1%) — all five test PDFs within 6%
+- ✅ Cross-site POST → `403 forbidden_origin`; production without `PROXY_URL` → `500 misconfigured` JSON; choice criteria carry option labels
 - ✅ Docker Compose live: `http://localhost:3000` → 200, `.docx` → 415, no API key in the web container
 
 <details>
@@ -217,7 +242,8 @@ verdict/
 - Real quota 429 wasn't induced; the mapping is tested against a fake upstream with `Retry-After`.
 - No sustained concurrency/load testing — the product is one request at a time per tab by design.
 - In JSON question objects, duplicate keys collapse to the last value (Go decoder behavior), rather than being rejected.
-- The frontend token estimator (`web/lib/tokens.ts`) is byte-based; measured constants below are not yet wired into it.
+- The PDF estimator's text term uses 1 token per 6 file bytes (fitted to the synthetic PDFs); scanned PDFs or unusual layouts may drift — the real/estimated ratio is logged as a number after each run.
+- The frontend reads PDF page counts from raw page objects/`/Count` and media durations from browser metadata; when that fails it falls back to the byte estimate shown in the UI note.
 - Full 5-file token sweep for `image/heic`, `image/heif`, `audio/l16`, `audio/alaw`, `audio/mulaw` after input fixes: individual probes passed, sweep not re-run.
 
 </details>
@@ -230,13 +256,15 @@ verdict/
 
 Real calls on **20 Dec 2026**: 150 synthetic samples covering all 30 MIME types (5 files per type) + 5 PDFs, sent through the Go proxy one question at a time (`scripts/gen_samples.py`, `scripts/measure_samples.mjs`). **125/150** succeeded in the first pass; the 25 failures were malformed synthetic inputs (ImageMagick HEIC/HEIF, raw `audio/l16`, raw `alaw`/`mulaw`) — fixed inputs were accepted on individual probes.
 
+All constants below live in `web/lib/tokens.ts` with their origin and date, and the frontend estimator uses them: PDF image tokens × real page count + text tokens from file bytes, flat per-image tokens by resolution, audio/video from measured duration.
+
 ### Key token constants
 
 | Const | Value | Source |
 | :--- | :--- | :--- |
 | PDF page image · medium | **520** tokens/page | Docs anchor + measured exact on 1, 3, 10, 25-page PDFs |
 | PDF page image · low | **266** tokens/page | Docs anchor + measured exact |
-| PDF extracted text | ≈ 1 token per **5.7 chars** | 11,788 B dense 1-page PDF → 1,976 text tokens |
+| PDF extracted text | ≈ 1 token per **6 PDF bytes** (≈ 1 token / 5.7 chars) | 11,788 B dense 1-page PDF → 1,976 text tokens |
 | Image per image · medium | **529** tokens (527–532) | Flat across 0.065–6 MP and 6 formats (`png`, `jpeg`, `webp`, `gif`, `bmp`, `tiff`) |
 | Image per image · other | low **258** · high **1,089** · ultra_high **2,188** | Probes at 1,024² and 3,000×2,000 |
 | Audio | **30 tokens/sec** (1,800/min) | 0.6–6 s clips across 10 formats; short clips add ~3 fixed tokens, AAC ~1% padding |
@@ -246,15 +274,17 @@ Real calls on **20 Dec 2026**: 150 synthetic samples covering all 30 MIME types 
 > 💡 **Key finding vs the PRD assumption:** image cost is flat per image per resolution, **not** per megapixel; video cost is quantised per started second and independent of source resolution/fps in the tested range.
 
 <details>
-<summary><strong>📄 PDF matrix — 5 synthetic files, medium resolution</strong></summary>
+<summary><strong>📄 PDF matrix — 5 synthetic files, medium resolution (measured vs estimator)</strong></summary>
 
-| File | Pages | Bytes | Total input tokens | Image tokens | Text tokens | `elapsed_ms` |
-| :--- | :---: | ---: | ---: | ---: | ---: | ---: |
-| `pdf_tiny.pdf` | 1 | 491 | 640 | 520 | 120 | 1,010 |
-| `pdf_2page_lease.pdf` | 2 | 2,252 | 1,428 | 1,040 | 388 | 981 |
-| `pdf_5page_medium.pdf` | 5 | 7,501 | 3,929 | 2,600 | 1,329 | 1,161 |
-| `pdf_1page_dense.pdf` | 1 | 11,788 | 2,496 | 520 | 1,976 | 864 |
-| `pdf_25page_text.pdf` | 25 | 34,189 | 18,314 | 13,000 | 5,314 | 1,762 |
+| File | Pages | Bytes | Actual tokens | Image | Text | Estimator | Δ | `elapsed_ms` |
+| :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `pdf_tiny.pdf` | 1 | 491 | 640 | 520 | 120 | 602 | −5.9% | 1,010 |
+| `pdf_2page_lease.pdf` | 2 | 2,252 | 1,428 | 1,040 | 388 | 1,415 | −0.9% | 981 |
+| `pdf_5page_medium.pdf` | 5 | 7,501 | 3,929 | 2,600 | 1,329 | 3,850 | −2.0% | 1,161 |
+| `pdf_1page_dense.pdf` | 1 | 11,788 | 2,496 | 520 | 1,976 | 2,485 | −0.4% | 864 |
+| `pdf_25page_text.pdf` | 25 | 34,189 | 18,314 | 13,000 | 5,314 | 18,698 | +2.1% | 1,762 |
+
+Estimator formula: `pages × 520` (medium) + `round(file bytes / 6)`. Real page counts are read from the PDF bytes on file selection.
 
 </details>
 

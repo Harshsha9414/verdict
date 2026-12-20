@@ -576,6 +576,15 @@ func TestHandlerUpstreamErrorMapping(t *testing.T) {
 			forbidBody: "harmful content",
 		},
 		{
+			name:       "400 non-safety upstream is upstream_rejected, not a gateway error",
+			status:     http.StatusBadRequest,
+			body:       `{"error":{"code":"invalid_request","message":"REQUEST_TOO_LARGE_SECRET exceeds the token window"}}`,
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "upstream_rejected",
+			wantMsg:    "Google rejected the request",
+			forbidBody: "REQUEST_TOO_LARGE_SECRET",
+		},
+		{
 			name:       "500 upstream body not echoed",
 			status:     http.StatusInternalServerError,
 			body:       `{"error":{"message":"SUPER_SECRET_UPSTREAM_BODY"}}`,

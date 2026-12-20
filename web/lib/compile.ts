@@ -62,8 +62,10 @@ export function compileRows(rows: RowDraft[]): CompiledQuestion[] {
           option.key ? option.key : slug(option.label, `option_${optionIndex + 1}`),
           optionKeys
         );
-        // An empty description means the option ID speaks for itself.
-        criteria[optionKey] = "";
+        // The label is the only text the user wrote for this option, so it is
+        // the description the model gets. Sending "" leaves the model reading
+        // nothing but the key.
+        criteria[optionKey] = option.label.trim();
       });
       out.push({
         key: take(base, used),
@@ -119,6 +121,8 @@ export function validateRows(rows: RowDraft[]): RowIssue[] {
       const filled = row.options.filter((option) => option.label.trim());
       if (filled.length < MIN_OPTIONS) {
         issues.push({ rowId: row.id, message: `${where} needs at least two options.` });
+      } else if (filled.length !== row.options.length) {
+        issues.push({ rowId: row.id, message: `${where} has an empty option.` });
       }
     }
     if (row.type === "score") {

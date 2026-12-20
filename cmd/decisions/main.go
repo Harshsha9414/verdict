@@ -20,7 +20,10 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", envOr("ADDR", ":8080"), "listen address")
+	// Loopback by default: the proxy has no authentication, so binding every
+	// interface by accident would let anyone on the network spend the API key.
+	// Docker Compose sets ADDR=":8080" explicitly, where the network is private.
+	addr := flag.String("addr", envOr("ADDR", "127.0.0.1:8080"), "listen address")
 	envFile := flag.String("env-file", envOr("ENV_FILE", ".env"), "optional .env file to load (missing file is ignored)")
 	flag.Parse()
 

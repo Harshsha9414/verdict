@@ -56,7 +56,9 @@ export interface FileMeta {
   size: number;
   mimeType: string;
   block: "document" | "image" | "audio" | "video";
+  /** Measured on selection, never estimated. Drives the token estimate. */
   pages?: number;
+  durationSec?: number;
 }
 
 export interface RunSnapshot {

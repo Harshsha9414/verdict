@@ -17,6 +17,7 @@ const (
 	ErrUnsupportedMedia  ErrorCode = "unsupported_media_type"
 	ErrEmptyFile         ErrorCode = "empty_file"
 	ErrRateLimited       ErrorCode = "rate_limited"
+	ErrUpstreamRejected  ErrorCode = "upstream_rejected"
 	ErrUpstreamError     ErrorCode = "upstream_error"
 	ErrUpstreamTimeout   ErrorCode = "upstream_timeout"
 	ErrMethodNotAllowed  ErrorCode = "method_not_allowed"
@@ -26,7 +27,7 @@ const (
 // statusFor is the single mapping from error code to HTTP status.
 func statusFor(code ErrorCode) int {
 	switch code {
-	case ErrInvalidQuestions, ErrInvalidResolution, ErrBadRequest, ErrBlocked:
+	case ErrInvalidQuestions, ErrInvalidResolution, ErrBadRequest, ErrBlocked, ErrUpstreamRejected:
 		return http.StatusBadRequest
 	case ErrFileTooLarge:
 		return http.StatusRequestEntityTooLarge

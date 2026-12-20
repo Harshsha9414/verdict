@@ -23,6 +23,7 @@ export default function ResultsPage() {
   const { run, status, error, file, rows, resolution } = useVerdict();
   const [expanded, setExpanded] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const views = useMemo(() => (run ? buildViews(run) : []), [run]);
   const summary = useMemo(() => summarise(views), [views]);
@@ -84,11 +85,17 @@ export default function ResultsPage() {
   }
 
   const copy = async () => {
-    await navigator.clipboard.writeText(
-      JSON.stringify({ answers: run.answers, usage: run.usage, elapsed_ms: run.elapsed_ms }, null, 2)
-    );
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    const json = JSON.stringify({ answers: run.answers, usage: run.usage, elapsed_ms: run.elapsed_ms }, null, 2);
+    try {
+      // Rejects on an insecure origin or when the user denies the permission,
+      // and an unhandled rejection here leaves the button looking broken.
+      await navigator.clipboard.writeText(json);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2400);
+    }
   };
 
   const usage = run.usage;
@@ -113,7 +120,7 @@ export default function ResultsPage() {
             </div>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={copy}>
-                {copied ? "Copied" : "Copy JSON"}
+                {copied ? "Copied" : copyFailed ? "Copy failed" : "Copy JSON"}
               </Button>
               <Button variant="ghost" size="sm" onClick={() => router.push("/questions")}>
                 Edit questions

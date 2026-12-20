@@ -10,7 +10,31 @@ function fail(status: number, code: string, message: string) {
 }
 
 function proxyBaseUrl() {
-  return (process.env.PROXY_URL || DEFAULT_PROXY_URL).replace(/\/+$/, "");
+  const configured = process.env.PROXY_URL;
+  if (!configured && process.env.NODE_ENV === "production") {
+    // Falling back to localhost in production fails every request with a 502
+    // that looks like an outage. Say what is actually wrong instead.
+    throw new Error("PROXY_URL is not set; the decisions proxy address is unknown.");
+  }
+  return (configured || DEFAULT_PROXY_URL).replace(/\/+$/, "");
+}
+
+/**
+ * A form post from another site can reach this route even though the response
+ * is unreadable to it, and every one of those costs the owner a Gemini request.
+ * Only accept same-origin callers.
+ */
+function crossSite(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "cross-site") return true;
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -19,14 +43,25 @@ function proxyBaseUrl() {
  * which holds the API key and talks to Google. No body is kept here.
  */
 export async function POST(request: Request) {
+  if (crossSite(request)) {
+    return fail(403, "forbidden_origin", "Cross-site requests are not accepted.");
+  }
+
   const contentType = request.headers.get("content-type");
   if (!contentType) {
     return fail(400, "bad_request", "Content-Type is required.");
   }
 
+  let base: string;
+  try {
+    base = proxyBaseUrl();
+  } catch (error) {
+    return fail(500, "misconfigured", error instanceof Error ? error.message : "The proxy address is not configured.");
+  }
+
   let upstream: Response;
   try {
-    upstream = await fetch(`${proxyBaseUrl()}/api/decide`, {
+    upstream = await fetch(`${base}/api/decide`, {
       method: "POST",
       headers: { "content-type": contentType },
       body: request.body,

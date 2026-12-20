@@ -12,7 +12,7 @@ import {
 import { compileRows } from "./compile";
 import { checkFile } from "./files";
 import { presetById } from "./presets";
-import { estimateFileTokens, estimateQuestionTokens } from "./tokens";
+import { estimateFileTokens, estimateQuestionTokens, measureFile } from "./tokens";
 import type {
   ChoiceMode,
   CompiledQuestion,
@@ -154,6 +154,12 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
     setFileMeta(check.meta);
     setRun(null);
     setStatus("idle");
+    // Page count and duration are what the token estimate needs; file size alone
+    // under-counts a text PDF by more than an order of magnitude.
+    void measureFile(picked, check.meta).then((measured) => {
+      if (fileBytes !== picked) return;
+      setFileMeta((current) => (current ? { ...current, ...measured } : current));
+    });
   }, []);
 
   const clearFile = useCallback(() => {
@@ -229,35 +235,71 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setStatus("running");
 
+    // 130 seconds on the client, just past the proxy's 120 second upstream
+    // deadline, so a hung request ends in a message instead of a spinner.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 130_000);
+
     try {
-      const response = await fetch("/api/decide", { method: "POST", body });
-      const data = await response.json();
+      const response = await fetch("/api/decide", {
+        method: "POST",
+        body,
+        signal: controller.signal,
+      });
+      const raw = await response.text();
+      let data: {
+        answers?: RunSnapshot["answers"];
+        usage?: RunSnapshot["usage"];
+        elapsed_ms?: number;
+        error?: ApiError;
+      } | null = null;
+      try {
+        data = raw ? JSON.parse(raw) : null;
+      } catch {
+        data = null;
+      }
       if (!response.ok) {
-        setError(data?.error ?? { code: "upstream_error", message: "The run did not complete." });
+        setError(
+          data?.error ?? {
+            code: "upstream_error",
+            message: `The run did not complete (HTTP ${response.status}). Nothing was stored.`,
+          }
+        );
         setStatus("error");
         return;
       }
-      if (estimated > 0 && data?.usage?.total_input_tokens > 0) {
+      if (!data?.answers) {
+        setError({ code: "upstream_error", message: "The proxy returned no answers. Nothing was stored." });
+        setStatus("error");
+        return;
+      }
+      const realTokens = data.usage?.total_input_tokens ?? 0;
+      if (estimated > 0 && realTokens > 0) {
         // Reconcile the estimate with real usage; log the ratio number only.
-        console.info(Number((data.usage.total_input_tokens / estimated).toFixed(2)));
+        console.info(Number((realTokens / estimated).toFixed(2)));
       }
       setRun({
         file,
         rows,
         compiled,
         answers: data.answers,
-        usage: data.usage,
-        elapsed_ms: data.elapsed_ms,
+        usage: data.usage as RunSnapshot["usage"],
+        elapsed_ms: data.elapsed_ms ?? 0,
         resolution,
         finishedAt: Date.now(),
       });
       setStatus("done");
-    } catch {
+    } catch (cause) {
+      const aborted = cause instanceof Error && cause.name === "AbortError";
       setError({
-        code: "upstream_error",
-        message: "The request did not complete. Nothing was stored.",
+        code: aborted ? "client_timeout" : "upstream_error",
+        message: aborted
+          ? "The call ran past 130 seconds and was stopped here. A large video or PDF is the usual cause. Nothing was stored."
+          : "The request did not complete. Nothing was stored.",
       });
       setStatus("error");
+    } finally {
+      clearTimeout(timeout);
     }
   }, [file, rows, resolution]);
 
