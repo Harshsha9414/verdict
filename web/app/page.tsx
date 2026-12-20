@@ -206,14 +206,6 @@ export default function UploadPage() {
               </div>
             )}
 
-            <div className="mt-7 border-l-2 border-accent bg-accent-soft/70 px-4 py-3.5">
-              <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-accent">Free tier</p>
-              <p className="mt-1.5 max-w-[54ch] text-[13px] leading-[1.6] text-ink">
-                Google uses what you upload to improve its products. Do not upload anything confidential. A paid API
-                key turns this off.
-              </p>
-            </div>
-
             <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
               <Button
                 size="lg"

@@ -32,7 +32,7 @@ Or from the repository root: `docker compose up --build` (only port 3000 is publ
 
 ## What is implemented
 
-- **Upload.** Drag or browse, MIME allowlist with an extension fallback (so a `.heic` from Safari is accepted when `File.type` is empty), the 50 MB PDF cap and the 100 MB cap for everything else, the exact rejection copy, a token estimate against the 262,144 window, the 150,000 warning and the 240,000 hard stop, a resolution toggle for PDFs, and the free-tier disclosure above the continue path.
+- **Upload.** Drag or browse, MIME allowlist with an extension fallback (so a `.heic` from Safari is accepted when `File.type` is empty), the 50 MB PDF cap and the 100 MB cap for everything else, the exact rejection copy, a token estimate against the 262,144 window, the 150,000 warning and the 240,000 hard stop, and a resolution toggle for PDFs.
 - **Question builder.** Three types as rows, auto-growing instruction fields, options for single choice, ordered levels for rubric score, the Pick one / Tick all that apply toggle with the line that says how many questions it compiles to, live validation with the reason next to the button, a running count against the 1,000 limit, and the exact keys that will be sent.
 - **Results.** One row per question in the order written. Yes/no shows the answer, the probability behind it and the confidence. Single choice shows the winner, a stacked distribution strip and the full option list. Rubric score shows the level it landed on, the expected score and the per-level bars. A tick-all group renders back as one list, not four unrelated rows. Confidence is a thin bar and a number, with one shared floor (0.70) marking the low ones.
 - **States.** Loading (with a live elapsed counter and skeleton rows), empty, error, and a rejected-file state.
@@ -68,7 +68,7 @@ public/fonts/           Inter
 
 ## Design notes
 
-- Near-white paper (`#FAFAF7`), ink (`#16161A`), one accent (a burnt ochre `#8F4E12`) used only where the user has to pay attention: the current step, the free-tier disclosure, a rejected file, and an answer below the confidence floor.
+- Near-white paper (`#FAFAF7`), ink (`#16161A`), one accent (a burnt ochre `#8F4E12`) used only where the user has to pay attention: the current step, a rejected file, and an answer below the confidence floor.
 - Hairline rules instead of shadows or cards on cards, a single 6px radius, no gradients, no icons where a word works.
 - Inter, tight heading tracking, small uppercase field labels, tabular numbers for every figure that can be compared.
 - Confidence is a 2px bar plus a number. It is data, not a score to celebrate, so nothing turns green and nothing gets a badge.

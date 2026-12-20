@@ -58,14 +58,14 @@ docker compose down
 This project is tested against the **free tier** of the Gemini API: *Google uses what you upload to improve its products.*
 
 - Do not upload anything confidential.
-- The app shows the free-tier disclosure on the upload screen before the continue path.
+- The free-tier disclosure banner has been removed from the frontend on request. Nothing confidential should be uploaded with a free-tier key.
 - If this app is ever pointed at real client work, use a **paid API key** first: the paid tier turns the training use off.
 
 ## Frontend (reference app in `web/`)
 
 Replaced my earlier custom frontend with the exact reference app from your zip; the design, screens and components are unchanged. Three screens:
 
-1. **Upload** (`app/page.tsx`): drag/drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type`); size caps with the rejection/oversize copy; byte-based token estimate against 262,144 with 150k warn / 240k hard stop; Medium/Low resolution toggle for PDFs; free-tier disclosure; "Continue to questions" and "Use the rental agreement example".
+1. **Upload** (`app/page.tsx`): drag/drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type`); size caps with the rejection/oversize copy; byte-based token estimate against 262,144 with 150k warn / 240k hard stop; Medium/Low resolution toggle for PDFs; "Continue to questions" and "Use the rental agreement example".
 2. **Questions** (`app/questions/page.tsx` + `components/question-row.tsx`): three question types per row, auto-growing instructions, choice options, score levels (0-indexed), Pick one / Tick all that apply toggle with the per-option question count, live validation, question count vs 1,000, file summary, Run checklist, and the list of compiled keys that will be sent.
 3. **Results** (`app/results/page.tsx` + `components/verdict-rows.tsx`): one row per question in order, typed yes/no, single choice (winner, stacked strip, expandable option list), rubric score (most-likely level, expected score, per-level bars), tick-all as one table, one confidence bar/number with the shared 0.70 floor highlighted, Copy JSON, keyboard-friendly loading skeleton, error and empty states.
 
