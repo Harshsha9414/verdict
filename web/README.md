@@ -1,6 +1,6 @@
 # Verdict web app
 
-The reference frontend for the Decisions API checklist runner: upload one file, write a list of closed-ended questions, and get one typed answer per question from a single call.
+The frontend for the Decisions API checklist runner: upload one file, write a list of closed-ended questions, and get one typed answer per question from a single call.
 
 Three screens, no accounts, nothing stored.
 
@@ -41,7 +41,7 @@ Or from the repository root: `docker compose up --build` (only port 3000 is publ
 
 - The frontend keeps the file in memory for the submit call; the question rows and last run snapshot live in `sessionStorage` so a reload does not lose the results screen.
 - On submit, the file part is sent with the resolved MIME type (so Safari/Windows quirks are fixed before the proxy sees them), `resolution` is omitted for audio, and the token-estimate ratio is logged as a number only.
-- For audio/video files, the reference frontend keeps its original byte-based token estimator.
+- For audio/video files, the frontend keeps its byte-based token estimator.
 
 ## Layout
 

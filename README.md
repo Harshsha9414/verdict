@@ -2,7 +2,7 @@
 
 Implementation of [verdict-prd-2762b29c.md](./verdict-prd-2762b29c.md) on Gemini Decision 2 (`gemini-decision-2`, `POST /v1beta/decisions`):
 
-- **Frontend:** the reference Next.js app from `verdict-3ebc6fae.zip` in `web/` (App Router, Tailwind v3, Radix/shadcn primitives, Inter).
+- **Frontend:** Next.js app in `web/` (App Router, Tailwind v3, Radix primitives, Inter).
 - **Backend:** a thin Go proxy at the repository root (`net/http` only, stdlib only) that holds `GEMINI_API_KEY`, validates everything, makes one upstream call, and stores nothing.
 
 ```
@@ -48,7 +48,7 @@ docker compose down
 | `internal/api/` | `POST /api/decide` handler, error codes/status mapping, streaming multipart parsing |
 | `internal/media/` | 30-type MIME allowlist, block mapping, 50/100 MB caps, extension fallback, declared-type-vs-extension check, oversize copy |
 | `internal/decisions/` | Decisions API wire types, question validation, one reused upstream HTTP client (120 s timeout, no retries) |
-| `web/` | Reference Next.js frontend from your zip, wired to the Go proxy (see `web/README.md`) |
+| `web/` | Next.js frontend wired to the Go proxy (see `web/README.md`) |
 | `scripts/` | Dev measurement tooling (`gen_samples.py`, `measure_samples.mjs`) |
 | `Dockerfile`, `docker-compose.yml` | Container setup (proxy + web) |
 | `verdict-prd-2762b29c.md` | Product spec |
@@ -61,9 +61,9 @@ This project is tested against the **free tier** of the Gemini API: *Google uses
 - The free-tier disclosure banner has been removed from the frontend on request. Nothing confidential should be uploaded with a free-tier key.
 - If this app is ever pointed at real client work, use a **paid API key** first: the paid tier turns the training use off.
 
-## Frontend (reference app in `web/`)
+## Frontend (`web/`)
 
-Replaced my earlier custom frontend with the exact reference app from your zip; the design, screens and components are unchanged. Three screens:
+The frontend is the three-screen Verdict UI in `web/`: the design, copy, presets, routes and components are unchanged from the supplied design. The three screens are:
 
 1. **Upload** (`app/page.tsx`): drag/drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type`); size caps with the rejection/oversize copy; byte-based token estimate against 262,144 with 150k warn / 240k hard stop; Medium/Low resolution toggle for PDFs; "Continue to questions" and "Use the rental agreement example".
 2. **Questions** (`app/questions/page.tsx` + `components/question-row.tsx`): three question types per row, auto-growing instructions, choice options, score levels (0-indexed), Pick one / Tick all that apply toggle with the per-option question count, live validation, question count vs 1,000, file summary, Run checklist, and the list of compiled keys that will be sent.
@@ -71,9 +71,9 @@ Replaced my earlier custom frontend with the exact reference app from your zip; 
 
 Presets are in `web/lib/presets.ts` (editable rows, nothing locked): Rental agreement (5 rows → 8 compiled questions), Job offer (4 → 4), Insurance policy (3 → 3).
 
-**Wiring changes made only where the reference code assumed its own API route:**
+**Wiring to the Go proxy:**
 
-- `web/app/api/decide/route.ts` is a same-origin streaming forwarder to the Go proxy (replacing the direct-Google/simulator route so the key stays server-side in Go and all validation/error mapping comes from the tested backend).
+- `web/app/api/decide/route.ts` is a same-origin streaming forwarder to the Go proxy (the key stays server-side in Go and all validation/error mapping comes from the tested backend).
 - `web/lib/store.tsx`:
   - sends the file part with the resolved MIME type as its `Content-Type` (so Safari `.heic` and Chrome `.mov` quirks reach the proxy correctly);
   - omits `resolution` for audio blocks (the API has no audio resolution setting; the proxy rejects it);
@@ -82,7 +82,7 @@ Presets are in `web/lib/presets.ts` (editable rows, nothing locked): Rental agre
 - `web/lib/compile.ts`: flags a score rubric that contains an empty level (the proxy rejects empty levels).
 - `web/next.config.mjs`: adds `output: "standalone"` for the Docker image; `web/Dockerfile` updated for npm + standalone.
 
-Not changed: the visual design, copy, presets, routes, the frontend's own validation copy, and its byte-based token estimator (`web/lib/tokens.ts`). The measured token constants are documented below; the frontend estimator still uses the reference build's heuristic.
+Not changed: the visual design, copy, presets, routes, the frontend's own validation copy, and its byte-based token estimator (`web/lib/tokens.ts`). The measured token constants are documented below.
 
 ## Backend: Go proxy
 
@@ -129,7 +129,7 @@ Behavior: request body capped at 110 MB via `http.MaxBytesReader`; multipart rea
 
 - **Auth header confirmed:** `x-goog-api-key` works with `POST https://generativelanguage.googleapis.com/v1beta/decisions` and `{"model":"gemini-decision-2","input":...,"questions":...}`. Direct curl returned 200 with `is_damaged.noul = 0.9963`, `total_input_tokens = 80`, `total_output_tokens = 0`.
 - **Go proxy live (3 types, 1-page synthetic PDF):** HTTP 200 in `elapsed_ms = 1859`, `total_input_tokens = 1009` (text 489 + image 520); noul/choice/score answers all returned.
-- **Reference UI live through Next → Go → Google:** uploaded `mini-lease.pdf`, clicked Rental agreement preset (8 questions), ran checklist: HTTP 200, `total_input_tokens = 1146`, `elapsed_ms = 1230`, all 8 results rendered (1 of 8 below the 0.70 floor).
+- **UI live through Next → Go → Google:** uploaded `mini-lease.pdf`, clicked Rental agreement preset (8 questions), ran checklist: HTTP 200, `total_input_tokens = 1146`, `elapsed_ms = 1230`, all 8 results rendered (1 of 8 below the 0.70 floor).
 - **Rejections through running binaries, no upstream call:** `.docx` → 415; one-option choice → 400 `invalid_questions`; 61.4 MB PDF → 413 with exact copy (*"This PDF is 61.4 MB. The limit for a PDF is 50 MB.\n\nSplit it into two PDFs and run each one separately. Nothing was uploaded."*); missing questions → 400; malformed multipart → 422; audio + resolution → 400.
 - **Frontend integration checks (Chromium + production Next build):** `.docx` rejected before any network request; `.heic` with empty `File.type` accepted and sent as `Content-Type: image/heic`; zero questions disables submit with "Add at least one question."; audio payload omits `resolution`; mocked 429 shows the error view with message + `rate_limited` code + back/change buttons; mocked success renders results with elapsed/tokens.
 - **Docker Compose:** both images build; stack starts; `/api/decide` through port 3000 reaches Google (200) and rejects 415; the web container has no `GEMINI_API_KEY` in its environment.
@@ -164,7 +164,7 @@ All documented backend rules are implemented and covered by automated tests (`go
 - No sustained concurrency/load testing (the product is one request at a time per tab by design).
 - Safety-filter frequency on ordinary contracts is still unmeasured.
 - JSON objects with duplicate keys collapse to the last value in Go's decoder rather than being rejected (not a PRD rule).
-- The reference frontend's own estimator (`web/lib/tokens.ts`) remains byte-based/unmeasured as shipped in the zip; the measured constants below are not yet wired into it.
+- The frontend's token estimator (`web/lib/tokens.ts`) is byte-based/unmeasured; the measured constants below are not yet wired into it.
 
 ## Measurements — 20 Dec 2026
 
@@ -232,3 +232,9 @@ Key finding vs the PRD's assumption: **image token cost is flat per image per re
 - Full 5-file token sweep for `image/heic`, `image/heif`, `audio/l16`, `audio/alaw`, `audio/mulaw` after input fixes (individual probes accepted and matched other formats).
 - How often safety filters fire on ordinary contracts.
 - A Go SDK for the Decisions API is not needed; the proxy uses raw REST.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](./LICENSE).
+
+Copyright 2026 Harshsha9414
