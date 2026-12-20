@@ -514,6 +514,38 @@ func TestHandlerResolutionRules(t *testing.T) {
 	})
 }
 
+func TestHandlerResolutionHighVideoAndLowPDFAreForwarded(t *testing.T) {
+	t.Run("video high", func(t *testing.T) {
+		var cap capturedUpstream
+		up, _ := fakeGoogle(t, http.StatusOK, nil, successBody, &cap)
+		h := handlerFor(up, nil)
+		u := uploadSpec{filename: "clip.mp4", partType: "video/mp4", fileBytes: []byte("fake mp4"), resolution: strPtr("high")}
+		rec, _ := doDecide(t, h, u)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+		}
+		block := cap.parsed["input"].([]any)[0].(map[string]any)
+		if block["type"] != "video" || block["mime_type"] != "video/mp4" || block["resolution"] != "high" {
+			t.Errorf("block = %#v", block)
+		}
+	})
+	t.Run("pdf low", func(t *testing.T) {
+		var cap capturedUpstream
+		up, _ := fakeGoogle(t, http.StatusOK, nil, successBody, &cap)
+		h := handlerFor(up, nil)
+		u := defaultPDF()
+		u.resolution = strPtr("low")
+		rec, _ := doDecide(t, h, u)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+		}
+		block := cap.parsed["input"].([]any)[0].(map[string]any)
+		if block["type"] != "document" || block["resolution"] != "low" {
+			t.Errorf("block = %#v", block)
+		}
+	})
+}
+
 func TestHandlerUpstreamErrorMapping(t *testing.T) {
 	cases := []struct {
 		name       string

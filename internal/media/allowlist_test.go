@@ -33,6 +33,39 @@ func TestAllowlistCountsAndBlocks(t *testing.T) {
 	}
 }
 
+func TestNormalizeDeclaredType(t *testing.T) {
+	cases := map[string]string{
+		"application/pdf":                   "application/pdf",
+		"  Application/PDF ; charset=utf-8": "application/pdf",
+		"image/HEIC;foo=bar":                "image/heic",
+		"":                                  "",
+	}
+	for in, want := range cases {
+		if got := NormalizeDeclaredType(in); got != want {
+			t.Errorf("NormalizeDeclaredType(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestResolveEveryExtensionPair(t *testing.T) {
+	for ext, mimes := range extMIMEs {
+		for _, mime := range mimes {
+			info, err := Resolve(mime, "upload."+ext)
+			if err != nil {
+				t.Errorf("Resolve(%q, upload.%s) error: %v", mime, ext, err)
+				continue
+			}
+			if info.MIME != mime {
+				t.Errorf("Resolve(%q, upload.%s) MIME = %q", mime, ext, info.MIME)
+			}
+			upper, err := Resolve(mime, "UPLOAD."+strings.ToUpper(ext))
+			if err != nil || upper.MIME != mime {
+				t.Errorf("uppercase extension Resolve(%q, UPLOAD.%s) = %v, %v", mime, strings.ToUpper(ext), upper, err)
+			}
+		}
+	}
+}
+
 func TestExtensionTablePointsAtRealTypes(t *testing.T) {
 	for ext, mimes := range extMIMEs {
 		if len(mimes) == 0 {

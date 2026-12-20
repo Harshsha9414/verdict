@@ -1,0 +1,30 @@
+services:
+  proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in .env before running docker compose}
+      ADDR: ":8080"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    environment:
+      PROXY_URL: http://proxy:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      proxy:
+        condition: service_healthy
+    restart: unless-stopped

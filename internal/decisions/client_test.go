@@ -97,6 +97,28 @@ func TestClientDecideSuccessAndWireShape(t *testing.T) {
 	}
 }
 
+func TestClientL16AddsRequiredRateParameters(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		json.Unmarshal(raw, &body)
+		io.WriteString(w, `{"answers":{"q":{"type":"noul","noul":1,"confidence":1}},"usage":{"total_input_tokens":1,"input_tokens_by_modality":[],"total_output_tokens":0}}`)
+	}))
+	defer srv.Close()
+	c := NewClientWithBaseURL("k", srv.URL)
+	_, err := c.Decide(context.Background(), UpstreamInput{BlockType: "audio", MimeType: "audio/l16", Data: []byte("raw pcm")}, json.RawMessage(`{"q":{"type":"noul","instructions":"Yes?"}}`))
+	if err != nil {
+		t.Fatalf("Decide error: %v", err)
+	}
+	block := body["input"].([]any)[0].(map[string]any)
+	if block["mime_type"] != "audio/l16; rate=8000; channels=1" {
+		t.Errorf("mime_type = %v", block["mime_type"])
+	}
+	if _, exists := block["resolution"]; exists {
+		t.Errorf("audio block must not carry resolution")
+	}
+}
+
 func TestClientOmitsResolutionWhenEmpty(t *testing.T) {
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

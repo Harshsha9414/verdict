@@ -90,7 +90,7 @@ func (c *Client) Decide(ctx context.Context, in UpstreamInput, questions json.Ra
 		Input: []InputBlock{{
 			Type:       in.BlockType,
 			Data:       base64.StdEncoding.EncodeToString(in.Data),
-			MimeType:   in.MimeType,
+			MimeType:   upstreamMimeType(in.MimeType),
 			Resolution: in.Resolution,
 		}},
 		Questions: questions,
@@ -125,6 +125,17 @@ func (c *Client) Decide(ctx context.Context, in UpstreamInput, questions json.Ra
 		return nil, &UpstreamError{Status: resp.StatusCode, Detail: "response body exceeded limit"}
 	}
 	return parseUpstream(resp, respBody, elapsedMs)
+}
+
+// upstreamMimeType adds the RFC 2586 rate/channel parameters that the API
+// requires for raw audio/l16 (verified live: bare "audio/l16" returns HTTP 400
+// "Rate is required for TYPE_L16 audio"). Raw .l16 files carry no header, so
+// the app forwards the 8 kHz mono default; all other types pass through as-is.
+func upstreamMimeType(mime string) string {
+	if mime == "audio/l16" {
+		return "audio/l16; rate=8000; channels=1"
+	}
+	return mime
 }
 
 func classifyTransportError(err error) error {

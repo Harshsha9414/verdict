@@ -52,6 +52,11 @@ func NewHandler(decider Decider, logger *slog.Logger) *Handler {
 	return &Handler{decider: decider, logger: logger}
 }
 
+// Request-body and questions-payload caps are variables so tests can lower
+// them; production keeps the documented 110 MB and 8 MB limits.
+var maxRequestBodyBytes int64 = media.MaxRequestBodyBytes
+var maxQuestionsPayloadBytes int64 = maxQuestionsBytes
+
 type logMeta struct {
 	requestID        string
 	mimeType         string
@@ -121,7 +126,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Cap the request body so a hostile upload cannot exhaust memory. A
 	// 100 MB file plus multipart overhead fits inside 110 MB.
-	r.Body = http.MaxBytesReader(rec, r.Body, media.MaxRequestBodyBytes)
+	r.Body = http.MaxBytesReader(rec, r.Body, maxRequestBodyBytes)
 
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
@@ -200,13 +205,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				fail(ErrBadRequest, "The questions field was provided more than once.")
 				return
 			}
-			data, readErr := io.ReadAll(io.LimitReader(part, maxQuestionsBytes+1))
+			data, readErr := io.ReadAll(io.LimitReader(part, maxQuestionsPayloadBytes+1))
 			if readErr != nil {
 				code, msg := classifyReadError(readErr)
 				fail(code, msg)
 				return
 			}
-			if len(data) > maxQuestionsBytes {
+			if int64(len(data)) > maxQuestionsPayloadBytes {
 				fail(ErrInvalidQuestions, "The questions payload is too large (limit 8 MB).")
 				return
 			}
