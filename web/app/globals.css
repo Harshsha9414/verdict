@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --paper: #f6f2ea;
+  --card: #fbf9f4;
+  --ink: #1c1a17;
+  --ink2: #57514a;
+  --mute: #8e867b;
+  --line: #e4ddd0;
+  --line2: #d6cdbd;
+  --accent: #6e2b22;
+  --accent-soft: #f1e4df;
+  --ok: #3f5b45;
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
@@ -10,29 +23,119 @@
   }
 
   body {
-    @apply bg-paper text-ink font-sans;
-    font-feature-settings: "cv05" 1, "cv11" 1;
+    @apply bg-paper font-sans text-ink;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
   }
 
   ::selection {
-    background: #16161a;
-    color: #fafaf7;
+    background: var(--ink);
+    color: var(--paper);
   }
 
   :focus-visible {
-    outline: none;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-[14px] border border-line bg-card shadow-card;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase leading-none tracking-[0.18em] text-accent;
+  }
+
+  .label {
+    @apply text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute;
+  }
+
+  .drop-zone {
+    background:
+      repeating-linear-gradient(135deg, transparent 0 10px, rgba(110, 43, 34, 0.018) 10px 11px),
+      var(--card);
+  }
+
+  .doc-icon {
+    position: relative;
+    width: 46px;
+    height: 56px;
+    border: 1.5px solid var(--ink);
+    border-radius: 4px 14px 4px 4px;
+  }
+
+  .doc-icon::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 20px;
+    height: 1px;
+    background: var(--ink);
+    box-shadow:
+      0 7px 0 var(--ink),
+      0 14px 0 var(--ink);
+  }
+
+  .pill {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--paper);
+    color: var(--ink2);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    vertical-align: middle;
   }
 }
 
 @layer utilities {
-  .label {
-    @apply text-[10.5px] font-medium uppercase tracking-[0.1em] text-ink-3;
-  }
-
   .tnum {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
   }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.screen-enter {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.res-row {
+  opacity: 0;
+  animation: rise 0.5s forwards;
 }
 
 @keyframes sweep {
@@ -46,4 +149,17 @@
 
 .sweep {
   animation: sweep 1.7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter,
+  .res-row {
+    animation: none;
+    opacity: 1;
+  }
+
+  .sweep {
+    animation: none;
+    transform: translateX(100%);
+  }
 }

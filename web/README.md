@@ -32,9 +32,9 @@ Or from the repository root: `docker compose up --build` (only port 3000 is publ
 
 ## What is implemented
 
-- **Upload.** Drag or browse, MIME allowlist with an extension fallback (so a `.heic` from Safari is accepted when `File.type` is empty), the 50 MB PDF cap and the 100 MB cap for everything else, the exact rejection copy, a measured token estimate against the 262,144 window (real PDF page count and audio/video duration read on selection, with the constants measured against `gemini-decision-2`), the 150,000 warning and the 240,000 hard stop, and a resolution toggle for PDFs.
-- **Question builder.** Three types as rows, auto-growing instruction fields, options for single choice, ordered levels for rubric score, the Pick one / Tick all that apply toggle with the line that says how many questions it compiles to, live validation with the reason next to the button, a running count against the 1,000 limit, and the exact keys that will be sent.
-- **Results.** One row per question in the order written. Yes/no shows the answer, the probability behind it and the confidence. Single choice shows the winner, a stacked distribution strip and the full option list. Rubric score shows the level it landed on, the expected score and the per-level bars. A tick-all group renders back as one list, not four unrelated rows. Confidence is a thin bar and a number, with one shared floor (0.70) marking the low ones.
+- **Upload.** Drag or browse, MIME allowlist with an extension fallback (so a `.heic` from Safari is accepted when `File.type` is empty), the 50 MB PDF cap and the 100 MB cap for everything else, the exact rejection copy, a measured token estimate against the 262,144 window (real PDF page count and audio/video duration read on selection, with the constants measured against `gemini-decision-2`), the 150,000 warning and the 240,000 hard stop, a resolution toggle for PDFs, and a **Try the sample lease** button that loads the bundled `public/sample-lease.pdf` with the rental preset.
+- **Question builder.** Three types as rows, type chips, auto-growing instruction fields, options for single choice, ordered levels for rubric score, the Pick one / Tick all that apply toggle with the line that says how many questions it compiles to, inline row validation plus a rail warning with a direct fix, a confirm dialog before a preset replaces edited rows, a sticky count rail against the 1,000 limit, and the exact keys tucked into a **Keys sent** disclosure.
+- **Results.** One row per compiled answer in the order written. Yes/no shows the answer, the probability behind it and the confidence. Single choice shows the winner, a stacked distribution strip and the full option list. Rubric score shows the winner level, its full description, the expected score and the per-level bars. Each option of a tick-all row is its own answer row. Summary cards show answers returned, average confidence and answers below the 0.70 floor; low rows get a Review pill and an oxblood meter. Confidence is one percentage plus a meter.
 - **States.** Loading (with a live elapsed counter and skeleton rows), empty, error, and a rejected-file state.
 
 ## Integration notes
@@ -54,23 +54,27 @@ app/
   results/page.tsx      results, loading, empty and error states
   api/decide/route.ts   same-origin forwarder to the Go proxy
 components/
-  shell.tsx             header, step rail, footer
+  shell.tsx             sticky header with pill stepper, footer
+  confirm-dialog.tsx    replace-edits confirmation modal
   question-row.tsx      one builder row
-  verdict-rows.tsx      one results row
+  verdict-rows.tsx      one results row with confidence meter
   ui/                   shadcn/ui primitives (button, input, select, toggle-group)
 lib/
   files.ts              MIME allowlist, extension table, size caps, rejection copy
   tokens.ts             the estimator and its constants
   compile.ts            rows to questions map, keys, validation
-  results.ts            response to view models, confidence floor
-  store.tsx             app state, submit
+  results.ts            response to view models, confidence floor, summary
+  store.tsx             app state, dirty tracking, submit
   presets.ts            rental agreement, job offer, insurance policy
-public/fonts/           Inter
+public/
+  sample-lease.pdf      bundled sample document for the demo button
 ```
 
 ## Design notes
 
-- Near-white paper (`#FAFAF7`), ink (`#16161A`), one accent (a burnt ochre `#8F4E12`) used only where the user has to pay attention: the current step, a rejected file, and an answer below the confidence floor.
-- Hairline rules instead of shadows or cards on cards, a single 6px radius, no gradients, no icons where a word works.
-- Inter, tight heading tracking, small uppercase field labels, tabular numbers for every figure that can be compared.
-- Confidence is a 2px bar plus a number. It is data, not a score to celebrate, so nothing turns green and nothing gets a badge.
+- Warm paper (`#F6F2EA`), card (`#FBF9F4`), ink (`#1C1A17`), and one oxblood accent (`#6E2B22`) used only for meaning: focus, warnings, low confidence.
+- Editorial serif headings and answers with system sans UI and mono figures; small uppercase eyebrows and field labels.
+- Pill stepper in a sticky header with Answers locked until a run exists. Sticky summary rail collapses to one column under 900px; the results grid collapses under 700px.
+- 14px card radius, 18px drop zone, hairline borders, a soft card shadow, a subtle hatch in the drop zone, no decorative gradients.
+- Quiet confidence display: one percentage plus a hairline meter per answer, no raw 0.93 duplicate. A low row gets a Review pill and oxblood meter.
+- Motion: a 600ms rise per screen and staggered result rows; reduced-motion preference turns both off.

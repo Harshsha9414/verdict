@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Shell, PageIntro } from "@/components/shell";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ACCEPT_ATTRIBUTE } from "@/lib/files";
@@ -24,10 +25,12 @@ const BLOCK_LABEL: Record<string, string> = {
 };
 
 const COMES_BACK = [
-  { kind: "Yes / no", value: "Yes", meta: "93% likely · confidence 0.93" },
-  { kind: "Single choice", value: "30 to 60 days", meta: "88% of the probability · confidence 0.88" },
-  { kind: "Rubric score", value: "Level 3 of 4, Severe", meta: "expected 2.41 · confidence 0.71" },
+  { kind: "Yes / No", value: "Yes", pct: 93, left: "confidence", right: "93%" },
+  { kind: "Single choice", value: "30 to 60 days", pct: 88, left: "confidence", right: "88%" },
+  { kind: "Rubric", value: "3 of 4 · Severe", pct: 71, left: "expected 2.41", right: "71%" },
 ];
+
+const FORMATS = ["PDF · 50 MB", "Images", "Audio", "Video · 100 MB"];
 
 export default function UploadPage() {
   const router = useRouter();
@@ -39,10 +42,14 @@ export default function UploadPage() {
     resolution,
     setResolution,
     rows,
+    dirty,
     loadPreset,
   } = useVerdict();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const [pendingSample, setPendingSample] = useState(false);
 
   const estimate = file ? estimateFileTokens(file, resolution) : null;
   const level = estimate ? estimateLevel(estimate.tokens) : "ok";
@@ -52,17 +59,59 @@ export default function UploadPage() {
     if (picked) setFile(picked);
   };
 
+  const metaLine = file
+    ? [
+        BLOCK_LABEL[file.block],
+        estimate?.pages ? `${estimate.pages} pages` : null,
+        file.durationSec ? `${file.durationSec.toFixed(1)} s` : null,
+        formatBytes(file.size),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  const loadSample = async () => {
+    setSampleLoading(true);
+    setSampleError(null);
+    try {
+      const response = await fetch("/sample-lease.pdf");
+      if (!response.ok) throw new Error("sample unavailable");
+      const blob = await response.blob();
+      const picked = new File([blob], "sample-lease.pdf", { type: "application/pdf" });
+      setFile(picked);
+      loadPreset("rental");
+      router.push("/questions");
+    } catch {
+      setSampleError("The sample lease could not be loaded. Choose a file instead.");
+    } finally {
+      setSampleLoading(false);
+    }
+  };
+
+  const onSample = () => {
+    if (dirty && rows.length > 0) {
+      setPendingSample(true);
+      return;
+    }
+    void loadSample();
+  };
+
   return (
     <Shell step={1}>
-      <div className="mx-auto w-full max-w-[1120px] px-5 md:px-10">
-        <PageIntro
-          step="01 · Upload"
-          title="One file in. A typed answer for every question."
-          lede="Verdict reads one document and answers up to a thousand closed-ended questions about it in a single call: yes or no, one option from a fixed list, or a score on a rubric. Every answer comes back with a confidence."
-        />
+      <section className="screen-enter mx-auto w-full max-w-[1120px] px-[22px] pb-10 pt-[72px] wide:px-10">
+        <div className="grid grid-cols-1 items-start gap-12 wide:grid-cols-[minmax(0,1fr)_340px] wide:gap-16">
+          <div>
+            <p className="eyebrow">01 — The document</p>
+            <h1 className="mb-5 mt-[18px] font-serif text-[clamp(40px,5.2vw,64px)] font-normal leading-[1.04] tracking-[-0.025em] text-ink">
+              One file in.
+              <br />
+              <em className="text-accent">A typed answer</em> for every question.
+            </h1>
+            <p className="max-w-[540px] text-[17px] leading-[1.6] text-ink-2">
+              Verdict reads a single document and answers up to a thousand closed questions in one pass: yes
+              or no, one option from a list, or a rubric score. Each with a confidence.
+            </p>
 
-        <div className="mt-11 grid grid-cols-1 gap-14 md:grid-cols-12 md:gap-16">
-          <div className="md:col-span-7">
             <input
               ref={inputRef}
               type="file"
@@ -75,6 +124,16 @@ export default function UploadPage() {
             />
 
             <div
+              role="button"
+              tabIndex={0}
+              aria-label={file ? `Replace ${file.name}` : "Choose a document"}
+              onClick={() => inputRef.current?.click()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  inputRef.current?.click();
+                }
+              }}
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragging(true);
@@ -86,170 +145,176 @@ export default function UploadPage() {
                 onPick(event.dataTransfer.files?.[0]);
               }}
               className={cn(
-                "rounded-[6px] border transition-colors",
-                file ? "border-line bg-panel" : "border-dashed",
-                !file && (dragging ? "border-ink/45 bg-panel" : "border-line-strong bg-panel/60")
+                "drop-zone mt-10 cursor-pointer rounded-[18px] border border-dashed px-6 py-11 text-center transition-colors",
+                file
+                  ? "border-solid border-accent"
+                  : dragging
+                    ? "border-solid border-accent"
+                    : "border-line-2 hover:border-solid hover:border-accent"
               )}
             >
-              {file ? (
-                <div className="flex items-start justify-between gap-4 px-4 py-4">
-                  <div className="min-w-0">
-                    <p className="line-clamp-2 break-words text-[14px] leading-[1.4] text-ink">{file.name}</p>
-                    <p className="tnum mt-1 text-[11.5px] text-ink-3">
-                      {BLOCK_LABEL[file.block]}
-                      {estimate?.pages ? ` · ${estimate.pages} pages` : ""} · {formatBytes(file.size)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => inputRef.current?.click()}
-                      className="text-[11.5px] text-ink-3 transition-colors hover:text-ink"
-                    >
-                      Replace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={clearFile}
-                      className="text-[11.5px] text-ink-3 transition-colors hover:text-ink"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => inputRef.current?.click()}
-                  className="flex w-full flex-col items-center justify-center gap-2 px-6 py-16 text-center"
-                >
-                  <span className="text-[15px] text-ink">
-                    Drop a file here, or{" "}
-                    <span className="underline decoration-line-strong underline-offset-[5px]">browse</span>
+              <div className="doc-icon mx-auto mb-[18px]" aria-hidden="true" />
+              <p className="break-words font-serif text-[22px] font-normal leading-tight text-ink">
+                {file ? file.name : "Drop a document here"}
+              </p>
+              <p className="mt-1.5 text-[13px] text-mute">
+                {file
+                  ? `Ready · ${metaLine} · click to replace`
+                  : "or click to browse · leaves your machine only when you run"}
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {FORMATS.map((format) => (
+                  <span
+                    key={format}
+                    className="rounded-full border border-line px-2.5 py-1 text-[11px] leading-none text-ink-2"
+                  >
+                    {format}
                   </span>
-                  <span className="text-[12px] text-ink-3">
-                    One file. It leaves your machine only when you run the checklist.
-                  </span>
-                </button>
-              )}
+                ))}
+              </div>
             </div>
 
-            <p className="mt-3 text-[11.5px] leading-[1.7] text-ink-3">
-              <span className="text-ink-2">PDF up to 50 MB</span>, images, audio and video up to 100 MB. PNG, JPEG,
-              WebP, HEIC, HEIF, GIF, BMP, TIFF · WAV, MP3, M4A, AAC, OGG, FLAC, Opus, AIFF, WebM · MP4, MOV, WebM, AVI,
-              MPEG, WMV, 3GPP. Nothing else, and no conversion.
-            </p>
-
             {fileError && (
-              <div className="mt-5 border-l-2 border-accent bg-accent-soft/70 px-4 py-3.5">
-                <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-accent">Not uploaded</p>
+              <div className="mt-5 rounded-[8px] bg-accent-soft px-4 py-3">
+                <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-accent">
+                  Not uploaded
+                </p>
                 <p className="mt-1.5 whitespace-pre-line text-[12.5px] leading-[1.65] text-ink">
                   {fileError.message}
                 </p>
               </div>
             )}
 
-            {estimate && (
-              <div className="mt-7 border-t border-line pt-5">
-                <div className="flex items-baseline justify-between">
-                  <p className="label">Token estimate</p>
-                  <p className="tnum text-[11px] text-ink-3">of {formatNumber(CONTEXT_WINDOW)}</p>
-                </div>
-                <div className="mt-2.5 flex items-baseline gap-2">
-                  <p className="tnum text-[27px] font-medium tracking-[-0.03em] text-ink">
-                    {formatNumber(estimate.tokens)}
+            {estimate && file && (
+              <div className="mt-5 space-y-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-mute">
+                  <p>
+                    ≈{" "}
+                    <span
+                      className={cn(
+                        "tnum font-medium",
+                        level === "ok" ? "text-ink-2" : "text-accent"
+                      )}
+                    >
+                      {formatNumber(estimate.tokens)}
+                    </span>{" "}
+                    tokens · {share.toFixed(1)}% of the {formatNumber(CONTEXT_WINDOW)} window
                   </p>
-                  <p className="text-[12px] text-ink-3">tokens</p>
+                  {file.block === "document" && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10.5px] font-medium uppercase tracking-[0.12em]">
+                        Resolution
+                      </span>
+                      <ToggleGroup
+                        type="single"
+                        value={resolution}
+                        onValueChange={(value) => value && setResolution(value as Resolution)}
+                      >
+                        <ToggleGroupItem value="medium">Medium</ToggleGroupItem>
+                        <ToggleGroupItem value="low">Low</ToggleGroupItem>
+                      </ToggleGroup>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={clearFile}
+                    className="ml-auto text-[11.5px] text-mute underline decoration-line-2 underline-offset-4 transition-colors hover:text-ink"
+                  >
+                    Remove file
+                  </button>
                 </div>
-                <div className="mt-3 h-[3px] w-full bg-line">
-                  <div
-                    className={cn("h-full", level === "ok" ? "bg-ink" : "bg-accent")}
-                    style={{ width: `${Math.max(1.5, share)}%` }}
-                  />
-                </div>
-                <div className="mt-2 space-y-0.5">
-                  <p className="tnum text-[11.5px] text-ink-3">{estimate.note}</p>
-                  <p className="tnum text-[11.5px] text-ink-3">
-                    {share.toFixed(1)}% of the 262,144 token window
-                  </p>
-                </div>
+                <p className="text-[11.5px] leading-[1.6] text-mute">
+                  {estimate.note}
+                  {file.block === "document" &&
+                    " · Low roughly halves the page cost; fine print gets harder to read."}
+                </p>
                 {level === "warn" && (
-                  <p className="mt-2 text-[11.5px] leading-[1.6] text-accent">
-                    This one call uses most of the free-tier minute of tokens. It will run; the next request in the
-                    same minute will not.
+                  <p className="text-[11.5px] leading-[1.6] text-accent">
+                    This one call uses most of the free-tier minute of tokens. It will run; the next
+                    request in the same minute will not.
                   </p>
                 )}
                 {level === "stop" && (
-                  <p className="mt-2 text-[11.5px] leading-[1.6] text-accent">
-                    {formatNumber(estimate.tokens)} tokens is past the {formatNumber(HARD_STOP_TOKENS)} hard stop.
-                    Split the file; it is not truncated here, because a shortened contract gives confident answers
-                    about clauses that were cut.
+                  <p className="text-[11.5px] leading-[1.6] text-accent">
+                    {formatNumber(estimate.tokens)} tokens is past the{" "}
+                    {formatNumber(HARD_STOP_TOKENS)} hard stop. Split the file; it is not truncated
+                    here, because a shortened contract gives confident answers about clauses that were
+                    cut.
                   </p>
-                )}
-
-                {file?.block === "document" && (
-                  <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <p className="label">Resolution</p>
-                    <ToggleGroup
-                      type="single"
-                      value={resolution}
-                      onValueChange={(value) => value && setResolution(value as Resolution)}
-                    >
-                      <ToggleGroupItem value="medium">Medium</ToggleGroupItem>
-                      <ToggleGroupItem value="low">Low</ToggleGroupItem>
-                    </ToggleGroup>
-                    <p className="text-[11px] text-ink-3">
-                      Low roughly halves the page cost. Fine print gets harder to read.
-                    </p>
-                  </div>
                 )}
               </div>
             )}
 
-            <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               <Button
-                size="lg"
+                type="button"
                 disabled={!file || level === "stop"}
                 onClick={() => router.push("/questions")}
-                className="w-full sm:w-auto"
               >
-                Continue to questions
+                Continue to questions →
               </Button>
               <Button
+                type="button"
                 variant="ghost"
-                size="lg"
-                onClick={() => {
-                  if (rows.length === 0) loadPreset("rental");
-                  router.push("/questions");
-                }}
-                className="w-full justify-center sm:w-auto"
+                disabled={sampleLoading}
+                onClick={onSample}
               >
-                Use the rental agreement example
+                {sampleLoading ? "Loading sample…" : "Try the sample lease"}
               </Button>
             </div>
-            <p className="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
-              Nothing is sent until you run the checklist. One request, then the bytes are dropped.
-            </p>
+            {sampleError && <p className="mt-3 text-[12px] text-accent">{sampleError}</p>}
+            <p className="mt-[18px] text-[12px] text-mute">One request. Then the bytes are dropped.</p>
           </div>
 
-          <aside className="md:col-span-4 md:col-start-9">
-            <p className="label">What comes back</p>
-            <dl className="mt-4 divide-y divide-line border-y border-line">
+          <aside>
+            <h3 className="mb-4 text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+              What comes back
+            </h3>
+            <div className="card">
               {COMES_BACK.map((item) => (
-                <div key={item.kind} className="py-4">
-                  <dt className="text-[10.5px] uppercase tracking-[0.1em] text-ink-3">{item.kind}</dt>
-                  <dd className="mt-1.5 text-[14px] text-ink">{item.value}</dd>
-                  <dd className="tnum mt-0.5 text-[11.5px] text-ink-3">{item.meta}</dd>
+                <div
+                  key={item.kind}
+                  className="border-b border-line px-6 py-[22px] last:border-b-0"
+                >
+                  <small className="block text-[10px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+                    {item.kind}
+                  </small>
+                  <div className="my-3 font-serif text-[22px] font-normal leading-[1.2] text-ink">
+                    {item.value}
+                  </div>
+                  <div className="h-[3px] overflow-hidden rounded-[3px] bg-line">
+                    <i className="block h-full bg-ink" style={{ width: `${item.pct}%` }} />
+                  </div>
+                  <div className="mt-2 flex justify-between font-mono text-[11px] text-mute">
+                    <span>{item.left}</span>
+                    <span>{item.right}</span>
+                  </div>
                 </div>
               ))}
-            </dl>
-            <p className="mt-4 text-[11.5px] leading-[1.7] text-ink-3">
-              No prose, no summary, no explanation of why. The model returns numbers and option IDs, so every answer
-              is a type, a value and a confidence.
+            </div>
+            <p className="mt-5 font-serif text-[15px] italic leading-[1.5] text-ink-2">
+              No prose, no summary. Just a type, a value, and how sure.
             </p>
           </aside>
         </div>
-      </div>
+      </section>
+
+      {pendingSample && (
+        <ConfirmDialog
+          eyebrow="Sample lease"
+          title="Load the sample lease?"
+          confirmLabel="Replace & load sample"
+          cancelLabel="Keep my edits"
+          onCancel={() => setPendingSample(false)}
+          onConfirm={() => {
+            setPendingSample(false);
+            void loadSample();
+          }}
+        >
+          The sample lease comes with the rental agreement preset. Loading it replaces your{" "}
+          {rows.length} edited {rows.length === 1 ? "question" : "questions"} and the current file.
+        </ConfirmDialog>
+      )}
     </Shell>
   );
 }

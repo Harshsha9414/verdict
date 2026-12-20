@@ -6,7 +6,7 @@
 
 A single-request checklist runner on **Gemini Decision 2** — upload one document, ask up to 1,000 closed-ended questions in one call, and get a typed answer with a confidence for each. No generated prose. Nothing stored.
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-8F4E12?style=for-the-badge&labelColor=16161A)](./LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6E2B22?style=for-the-badge&labelColor=1C1A17)](./LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?style=for-the-badge&logo=go&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
 ![Gemini Decision 2](https://img.shields.io/badge/Gemini-Decision%202-4285F4?style=for-the-badge&logo=google&logoColor=white)
@@ -57,7 +57,7 @@ flowchart LR
 
 > **Three properties matter.** The key never reaches the browser. No file content is written anywhere. One submit is exactly one upstream request.
 
-- **Frontend** — `web/` · Next.js App Router, Tailwind, Radix primitives, Inter. Three screens: Upload → Questions → Results.
+- **Frontend** — `web/` · Next.js App Router, Tailwind, Radix primitives, editorial serif + system sans. Three screens: Document → Questions → Answers.
 - **Backend** — root Go module `decisions-checklist` · `net/http` only, stdlib only. Type allowlist, validation, upstream call, error mapping.
 - **Same origin** — the browser only ever sees port `3000`; `/api/decide` forwards to the proxy (`PROXY_URL`) server-side.
 
@@ -105,13 +105,13 @@ docker compose down
 
 | | |
 | :--- | :--- |
-| 📤 **Upload** | Drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type` works); 50 MB PDF / 100 MB other caps; exact rejection & oversize copy; **measured** token estimate (real PDF page count + audio/video duration) against the 262,144 window with **150k warn** and **240k hard stop**; Medium/Low resolution toggle for PDFs |
-| 🧱 **Question builder** | Three question types as rows; auto-growing instructions; options for choice sent with their labels as descriptions; ordered 0-indexed score levels; **Pick one / Tick all that apply** toggle with live compiled count; inline validation next to the submit button; count vs 1,000; preview of the exact keys that will be sent |
+| 📤 **Upload** | Drop or browse; MIME allowlist with extension fallback (Safari `.heic` with empty `File.type` works); 50 MB PDF / 100 MB other caps; exact rejection & oversize copy; **measured** token estimate (real PDF page count + audio/video duration) against the 262,144 window with **150k warn** and **240k hard stop**; Medium/Low resolution toggle for PDFs; **Try the sample lease** loads the bundled `sample-lease.pdf` with the rental preset so the demo can actually run |
+| 🧱 **Question builder** | Three question types as rows with editable type chips and derived keys; auto-growing instructions; options for choice sent with their labels as descriptions; ordered 0-indexed score levels; **Pick one / Tick all that apply** toggle with live compiled count; inline row validation plus a rail warning with a direct fix; count vs 1,000; sticky summary rail with Est. tokens; **Keys sent** tucked into a disclosure; confirm dialog before a preset replaces edited rows |
 | 📋 **Presets** | Three loadable, fully editable presets — see below |
-| 📈 **Results** | One row per question, in order; yes/no with probability + confidence; choice with winner + stacked distribution strip + expandable option list; score with most-likely level, expected score and per-level bars; tick-all rendered back as one table; one shared **0.70 confidence floor**; **Copy JSON** (clipboard failures handled); loading skeleton, error and empty states |
+| 📈 **Answers** | One row per compiled answer, in order; yes/no with likelihood + confidence; choice with winner + stacked distribution strip + expandable option list; score with winner level, full description, expected score and per-level bars; each tick-all option is its own row; summary cards for answers, average confidence and answers below **0.70**; low rows get a Review pill and oxblood meter; **Copy JSON** (clipboard failures handled); loading skeleton, error and empty states |
 | 🔌 **Backend** | Streaming multipart validation, 120 s timeout, no retries, no storage, metadata-only logs, structured error mapping — see [Backend](#backend-go-proxy) |
 | 🚪 **Request guard** | `/api/decide` rejects cross-site requests (`403 forbidden_origin`), requires `PROXY_URL` in production (`500 misconfigured` if missing), and aborts the browser fetch at 130 s |
-| 🎨 **Design** | Near-white paper `#FAFAF7`, ink `#16161A`, one burnt-ochre accent `#8F4E12` used only when attention is required; hairline rules, no gradients, 6 px radius, tabular numerals |
+| 🎨 **Design** | Warm paper `#F6F2EA`, card `#FBF9F4`, ink `#1C1A17`, oxblood accent `#6E2B22` used only for meaning (focus, warnings, low confidence); editorial serif headings and answers, system sans UI, mono figures; pill stepper with Answers locked until a run exists; 14px cards with hairline borders and a soft shadow; sticky rail collapsing under 900px; 600ms screen rise and staggered result rows |
 
 ### Presets
 
@@ -197,9 +197,10 @@ verdict/
 │   ├── media/                30-type MIME allowlist · caps · extension table
 │   └── decisions/            wire types · question validation · upstream client
 ├── web/                      Next.js app (App Router · Tailwind · Radix)
-│   ├── app/                  page · questions · results · api/decide forwarder
-│   ├── components/           shell · question-row · verdict-rows · ui primitives
-│   └── lib/                  files · compile · results · tokens · store · presets
+│   ├── app/                  document · questions · answers · api/decide forwarder
+│   ├── components/           shell · confirm-dialog · question-row · verdict-rows · ui primitives
+│   ├── lib/                  files · compile · results · tokens · store · presets
+│   └── public/               sample-lease.pdf (bundled sample document)
 ├── scripts/                  synthetic sample generator · live measurement tool
 ├── Dockerfile                Go proxy image
 ├── docker-compose.yml        proxy + web (only port 3000 published)

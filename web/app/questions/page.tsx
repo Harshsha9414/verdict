@@ -1,18 +1,43 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { PageIntro, Shell } from "@/components/shell";
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { QuestionRow } from "@/components/question-row";
+import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
-import { compileRows, validateRows, MAX_QUESTIONS } from "@/lib/compile";
-import { PRESETS } from "@/lib/presets";
+import { compileRows, MAX_QUESTIONS, validateRows } from "@/lib/compile";
+import { PRESETS, presetById } from "@/lib/presets";
 import { useVerdict } from "@/lib/store";
-import { estimateFileTokens, estimateLevel, estimateQuestionTokens } from "@/lib/tokens";
-import { cn, formatBytes, formatNumber } from "@/lib/utils";
+import {
+  estimateFileTokens,
+  estimateLevel,
+  estimateQuestionTokens,
+  HARD_STOP_TOKENS,
+} from "@/lib/tokens";
+import { cn, formatNumber } from "@/lib/utils";
+
+const ADD_BUTTONS: { type: "noul" | "choice" | "score"; label: string }[] = [
+  { type: "noul", label: "+ Yes / No" },
+  { type: "choice", label: "+ Single choice" },
+  { type: "score", label: "+ Rubric" },
+];
 
 export default function QuestionsPage() {
   const router = useRouter();
-  const { file, rows, addRow, loadPreset, presetId, resolution, submit, status } = useVerdict();
+  const {
+    file,
+    rows,
+    addRow,
+    loadPreset,
+    presetId,
+    dirty,
+    resolution,
+    setResolution,
+    submit,
+    status,
+  } = useVerdict();
+  const [pendingPreset, setPendingPreset] = useState<string | null>(null);
 
   const compiled = compileRows(rows);
   const issues = validateRows(rows);
@@ -22,163 +47,221 @@ export default function QuestionsPage() {
   const level = estimateLevel(total);
   const share = Math.min(100, (compiled.length / MAX_QUESTIONS) * 100);
 
-  const disabledReason = !file
-    ? "Add a file on the first screen."
+  const blockReason = !file
+    ? "No document yet"
     : rows.length === 0
       ? "Add at least one question."
       : issues.length > 0
         ? issues[0].message
         : level === "stop"
-          ? "The estimate is past the 240,000 hard stop. Use low resolution or split the file."
+          ? `Past the ${formatNumber(HARD_STOP_TOKENS)} token hard stop.`
           : null;
+
+  const warning =
+    blockReason ??
+    (level === "warn"
+      ? "Most of the token window — the next call this minute may fail."
+      : null);
+
+  const warnAction: { label: string; onClick: () => void } | null = !file
+    ? { label: "Add one", onClick: () => router.push("/") }
+    : level === "stop" && blockReason
+      ? file.block === "document" && resolution === "medium"
+        ? { label: "Use low", onClick: () => setResolution("low") }
+        : { label: "Change file", onClick: () => router.push("/") }
+      : null;
+
+  const applyPreset = (id: string) => {
+    loadPreset(id);
+  };
+
+  const onPresetClick = (id: string) => {
+    if (dirty && rows.length > 0) {
+      setPendingPreset(id);
+      return;
+    }
+    applyPreset(id);
+  };
+
+  const pendingName = pendingPreset ? presetById(pendingPreset)?.name ?? null : null;
 
   const run = () => {
     void submit();
     router.push("/results");
   };
 
+  const runDisabled = Boolean(blockReason) || status === "running";
+
   return (
     <Shell step={2}>
-      <div className="mx-auto w-full max-w-[1120px] px-5 md:px-10">
-        <PageIntro
-          step="02 · Questions"
-          title="Ask what you need to know."
-          lede="One row per question. Answers come back under the row you wrote, in the order you wrote them, keyed by the row's own id."
-        />
+      <section className="screen-enter mx-auto w-full max-w-[1120px] px-[22px] pb-10 pt-[72px] wide:px-10">
+        <div className="grid grid-cols-1 items-start gap-12 wide:grid-cols-[minmax(0,1fr)_340px] wide:gap-16">
+          <div>
+            <p className="eyebrow">02 — The questions</p>
+            <h1 className="mb-5 mt-[18px] font-serif text-[clamp(40px,5.2vw,64px)] font-normal leading-[1.04] tracking-[-0.025em] text-ink">
+              Ask what you
+              <br />
+              <em className="text-accent">need to know.</em>
+            </h1>
+            <p className="max-w-[540px] text-[17px] leading-[1.6] text-ink-2">
+              One row per question. Answers return in the same order, keyed to each row.
+            </p>
 
-        <div className="mt-8 flex flex-wrap items-center gap-2">
-          <span className="label mr-1">Presets</span>
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => loadPreset(preset.id)}
-              className={cn(
-                "rounded-[6px] border px-2.5 py-1 text-[11.5px] transition-colors",
-                presetId === preset.id
-                  ? "border-ink/25 bg-panel text-ink"
-                  : "border-line text-ink-2 hover:border-line-strong hover:text-ink"
-              )}
-            >
-              {preset.name}
-            </button>
-          ))}
-          <span className="text-[11px] text-ink-3">Loads editable rows, nothing locked.</span>
-        </div>
+            <div className="mb-7 mt-9 flex flex-wrap items-center gap-2">
+              <h3 className="mr-2 text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+                Start from
+              </h3>
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.blurb}
+                  aria-pressed={presetId === preset.id}
+                  onClick={() => onPresetClick(preset.id)}
+                  className={cn(
+                    "rounded-full border px-4 py-2 text-[13px] leading-none transition-colors",
+                    presetId === preset.id
+                      ? "border-ink bg-ink text-paper"
+                      : "border-line-2 text-ink-2 hover:border-ink hover:text-ink"
+                  )}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-12 pb-2 md:grid-cols-12 md:gap-14">
-          <div className="md:col-span-7">
-            <div className="space-y-3">
+            <div>
               {rows.map((row, index) => {
                 const issue = issues.find((item) => item.rowId === row.id);
                 return (
                   <div key={row.id}>
                     <QuestionRow row={row} index={index} />
-                    {issue && <p className="mt-1.5 pl-1 text-[11px] text-accent">{issue.message}</p>}
+                    {issue && (
+                      <p className="-mt-1.5 mb-3.5 px-1 text-[11.5px] text-accent">{issue.message}</p>
+                    )}
                   </div>
                 );
               })}
 
               {rows.length === 0 && (
-                <div className="rounded-[6px] border border-dashed border-line-strong bg-panel/60 px-6 py-14 text-center">
-                  <p className="text-[14px] text-ink">No questions yet.</p>
-                  <p className="mx-auto mt-1.5 max-w-[40ch] text-[12px] leading-[1.6] text-ink-3">
-                    Start from a preset above, or add a row below. Every row compiles to one question in the
-                    request.
+                <div className="drop-zone mb-3.5 rounded-[14px] border border-dashed border-line-2 px-6 py-12 text-center">
+                  <p className="font-serif text-[19px] leading-tight text-ink">No questions yet.</p>
+                  <p className="mx-auto mt-1.5 max-w-[40ch] text-[12px] leading-[1.6] text-mute">
+                    Start from a preset above, or add a row below. Every row compiles to one question
+                    in the request.
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="label mr-1">Add</span>
-              <Button variant="outline" size="sm" onClick={() => addRow("noul")}>
-                Yes / no
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => addRow("choice")}>
-                Single choice
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => addRow("score")}>
-                Rubric score
-              </Button>
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <h3 className="mr-1.5 text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+                Add
+              </h3>
+              {ADD_BUTTONS.map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  onClick={() => addRow(item.type)}
+                  className="rounded-[10px] border border-dashed border-line-2 px-4 py-2.5 text-[13px] leading-none text-ink-2 transition-colors hover:border-ink hover:text-ink"
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          <aside className="md:col-span-4 md:col-start-9">
-            <div className="md:sticky md:top-8">
-              <div className="border-t border-line pt-5">
-                <div className="flex items-baseline justify-between">
-                  <p className="label">Questions used</p>
-                  <p className="tnum text-[11px] text-ink-3">of {formatNumber(MAX_QUESTIONS)}</p>
-                </div>
-                <p className="tnum mt-2 text-[27px] font-medium leading-none tracking-[-0.03em] text-ink">
-                  {compiled.length}
-                </p>
-                <div className="mt-3 h-[3px] w-full bg-line-strong/70">
-                  <div className="h-full bg-ink" style={{ width: `${Math.max(2, share)}%` }} />
-                </div>
-                <p className="tnum mt-2 text-[11.5px] text-ink-3">
-                  {rows.length} {rows.length === 1 ? "row" : "rows"} · {compiled.length} questions after compiling
-                </p>
+          <aside>
+            <div className="card p-7 wide:sticky wide:top-24">
+              <h3 className="mb-4 text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+                Questions used
+              </h3>
+              <div className="font-serif text-[64px] font-normal leading-none tracking-[-0.03em] text-ink">
+                {compiled.length}
+                <small className="ml-1.5 font-sans text-[14px] text-mute">
+                  of {formatNumber(MAX_QUESTIONS)}
+                </small>
+              </div>
+              <div className="mb-[22px] mt-4 h-1 overflow-hidden rounded bg-line">
+                <i
+                  className="block h-full rounded bg-accent"
+                  style={{ width: `${Math.max(1, share)}%` }}
+                />
               </div>
 
-              <dl className="mt-6 divide-y divide-line border-y border-line">
-                <div className="flex items-start justify-between gap-4 py-3">
-                  <dt className="text-[11.5px] text-ink-3">File</dt>
-                  <dd className="line-clamp-2 max-w-[70%] break-words text-right text-[11.5px] leading-[1.4] text-ink">
+              <dl className="text-[13px]">
+                <div className="flex justify-between gap-4 border-t border-line py-2.5">
+                  <dt className="shrink-0 text-mute">Document</dt>
+                  <dd className="max-w-[62%] truncate text-right font-medium text-ink">
                     {file ? file.name : "None"}
                   </dd>
                 </div>
-                <div className="flex items-start justify-between gap-4 py-3">
-                  <dt className="text-[11.5px] text-ink-3">Size</dt>
-                  <dd className="tnum text-[11.5px] text-ink">{file ? formatBytes(file.size) : "—"}</dd>
+                <div className="flex justify-between gap-4 border-t border-line py-2.5">
+                  <dt className="text-mute">Rows</dt>
+                  <dd className="font-medium text-ink">{rows.length}</dd>
                 </div>
-                <div className="flex items-start justify-between gap-4 py-3">
-                  <dt className="text-[11.5px] text-ink-3">Estimate</dt>
-                  <dd className="tnum text-right text-[11.5px] text-ink">
-                    {formatNumber(total)} tokens
-                    <span className="mt-0.5 block text-[10.5px] text-ink-3">
-                      {formatNumber(fileTokens)} file · {formatNumber(questionTokens)} questions
-                    </span>
-                  </dd>
-                </div>
-                <div className="flex items-start justify-between gap-4 py-3">
-                  <dt className="text-[11.5px] text-ink-3">Resolution</dt>
-                  <dd className="text-[11.5px] text-ink">{resolution === "low" ? "Low" : "Medium"}</dd>
+                <div className="flex justify-between gap-4 border-t border-line py-2.5">
+                  <dt className="text-mute">Est. tokens</dt>
+                  <dd className="tnum font-medium text-ink">{formatNumber(total)}</dd>
                 </div>
               </dl>
 
-              <Button size="lg" className="mt-6 w-full" disabled={Boolean(disabledReason)} onClick={run}>
-                {status === "running" ? "Running" : "Run checklist"}
-              </Button>
-              <p
-                className={cn(
-                  "mt-2 text-[11.5px] leading-[1.6]",
-                  disabledReason ? "text-accent" : "text-ink-3"
-                )}
+              <Button
+                type="button"
+                className="mt-[22px] w-full"
+                disabled={runDisabled}
+                onClick={run}
               >
-                {disabledReason ?? "One request, one call. The bytes are dropped when it ends."}
-              </p>
+                {status === "running" ? "Running…" : "Run checklist"}
+              </Button>
 
-              {compiled.length > 0 && (
-                <div className="mt-7 border-t border-line pt-4">
-                  <div className="flex items-baseline justify-between">
-                    <p className="label">Keys sent</p>
-                    <p className="tnum text-[10.5px] text-ink-3">{compiled.length} keys</p>
-                  </div>
-                  <ul className="mt-2.5 space-y-1">
-                    {compiled.map((question) => (
-                      <li key={question.key} className="truncate font-mono text-[10.5px] leading-[1.5] text-ink-3">
-                        {question.key}
-                      </li>
-                    ))}
-                  </ul>
+              {warning && (
+                <div className="mt-3 flex items-start justify-between gap-3 rounded-[8px] bg-accent-soft px-3 py-2.5 text-[12px] leading-[1.5] text-accent">
+                  <span>{warning}</span>
+                  {warnAction && (
+                    <button
+                      type="button"
+                      onClick={warnAction.onClick}
+                      className="shrink-0 underline underline-offset-2 transition-colors hover:text-ink"
+                    >
+                      {warnAction.label}
+                    </button>
+                  )}
                 </div>
               )}
+
+              <details className="mt-[18px] text-[12px] text-mute">
+                <summary className="select-none">Keys sent</summary>
+                {compiled.length > 0 ? (
+                  <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-[1.8] text-ink-2">
+                    {compiled.map((question) => question.key).join("\n")}
+                  </pre>
+                ) : (
+                  <p className="mt-2 font-mono text-[11px] text-ink-2">No keys yet.</p>
+                )}
+              </details>
             </div>
           </aside>
         </div>
-      </div>
+      </section>
+
+      {pendingPreset && pendingName && (
+        <ConfirmDialog
+          eyebrow="Start from"
+          title="Replace your edited questions?"
+          confirmLabel={`Load ${pendingName}`}
+          cancelLabel="Keep my edits"
+          onCancel={() => setPendingPreset(null)}
+          onConfirm={() => {
+            const id = pendingPreset;
+            setPendingPreset(null);
+            applyPreset(id);
+          }}
+        >
+          The {pendingName} preset replaces the {rows.length} edited{" "}
+          {rows.length === 1 ? "question" : "questions"} you wrote. This can&apos;t be undone.
+        </ConfirmDialog>
+      )}
     </Shell>
   );
 }

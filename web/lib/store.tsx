@@ -65,6 +65,8 @@ interface VerdictContextValue {
   run: RunSnapshot | null;
   error: ApiError | null;
   presetId: string | null;
+  /** True once the user edits, adds or removes rows since a preset was loaded. */
+  dirty: boolean;
   setFile: (file: File) => void;
   clearFile: () => void;
   setResolution: (resolution: Resolution) => void;
@@ -98,6 +100,7 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
   const [resolution, setResolution] = useState<Resolution>("medium");
   const [rows, setRows] = useState<RowDraft[]>([]);
   const [presetId, setPresetId] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<VerdictContextValue["status"]>("idle");
   const [run, setRun] = useState<RunSnapshot | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -112,12 +115,14 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
           resolution?: Resolution;
           rows?: RowDraft[];
           presetId?: string | null;
+          dirty?: boolean;
           run?: RunSnapshot | null;
         };
         if (saved.file) setFileMeta(saved.file);
         if (saved.resolution) setResolution(saved.resolution);
         if (saved.rows) setRows(saved.rows);
         if (saved.presetId) setPresetId(saved.presetId);
+        if (typeof saved.dirty === "boolean") setDirty(saved.dirty);
         if (saved.run) {
           setRun(saved.run);
           setStatus("done");
@@ -134,12 +139,12 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
     try {
       window.sessionStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ file, resolution, rows, presetId, run })
+        JSON.stringify({ file, resolution, rows, presetId, dirty, run })
       );
     } catch {
       // Quota is not worth failing a run over.
     }
-  }, [file, resolution, rows, presetId, run]);
+  }, [file, resolution, rows, presetId, dirty, run]);
 
   const setFile = useCallback((picked: File) => {
     const check = checkFile({ name: picked.name, size: picked.size, type: picked.type });
@@ -172,16 +177,19 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
 
   const addRow = useCallback((type: QuestionType) => {
     setRows((current) => [...current, makeRow(type)]);
+    setDirty(true);
   }, []);
 
   const updateRow = useCallback((rowId: string, patch: Partial<RowDraft>) => {
     setRows((current) =>
       current.map((row) => (row.id === rowId ? { ...row, ...patch } : row))
     );
+    setDirty(true);
   }, []);
 
   const removeRow = useCallback((rowId: string) => {
     setRows((current) => current.filter((row) => row.id !== rowId));
+    setDirty(true);
   }, []);
 
   const loadPreset = useCallback((id: string) => {
@@ -189,6 +197,7 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
     if (!preset) return;
     setRows(preset.rows.map((row) => ({ ...row, id: newId() })));
     setPresetId(id);
+    setDirty(false);
     setRun(null);
     setStatus("idle");
   }, []);
@@ -196,6 +205,7 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
   const resetRows = useCallback(() => {
     setRows([]);
     setPresetId(null);
+    setDirty(false);
     setRun(null);
     setStatus("idle");
   }, []);
@@ -313,6 +323,7 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
       run,
       error,
       presetId,
+      dirty,
       setFile,
       clearFile,
       setResolution,
@@ -333,6 +344,7 @@ export function VerdictProvider({ children }: { children: React.ReactNode }) {
       run,
       error,
       presetId,
+      dirty,
       setFile,
       clearFile,
       addRow,

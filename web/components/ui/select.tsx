@@ -14,14 +14,14 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-line bg-panel px-2 text-[11.5px] text-ink outline-none transition-colors hover:border-line-strong focus-visible:border-ink/35 data-[state=open]:border-ink/35",
+      "inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-paper px-2.5 py-1 text-[12px] leading-none text-ink-2 outline-none transition-colors hover:border-line-2 focus-visible:border-accent data-[state=open]:border-accent",
       className
     )}
     {...props}
   >
     {children}
     <SelectPrimitive.Icon>
-      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className="text-ink-3">
+      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className="text-mute">
         <path d="M1 3l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
       </svg>
     </SelectPrimitive.Icon>
@@ -38,7 +38,7 @@ const SelectContent = React.forwardRef<
       ref={ref}
       position={position}
       className={cn(
-        "relative z-50 min-w-[10rem] overflow-hidden rounded-[6px] border border-line-strong bg-panel",
+        "relative z-50 min-w-[10rem] overflow-hidden rounded-[10px] border border-line bg-card shadow-card",
         position === "popper" && "translate-y-1",
         className
       )}
@@ -57,7 +57,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-[4px] py-1.5 pl-6 pr-2 text-[12.5px] text-ink outline-none data-[highlighted]:bg-[#f4f3ef]",
+      "relative flex cursor-default select-none items-center rounded-[6px] py-1.5 pl-6 pr-2 text-[12.5px] text-ink outline-none data-[highlighted]:bg-paper",
       className
     )}
     {...props}

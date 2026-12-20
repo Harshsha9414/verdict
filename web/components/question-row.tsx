@@ -4,13 +4,13 @@ import { useEffect, useRef } from "react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { MAX_LEVELS } from "@/lib/compile";
+import { MAX_LEVELS, slug } from "@/lib/compile";
 import { useVerdict } from "@/lib/store";
 import type { ChoiceMode, OptionDraft, QuestionType, RowDraft } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const TYPE_LABEL: Record<QuestionType, string> = {
-  noul: "Yes / no",
+  noul: "Yes / No",
   choice: "Single choice",
   score: "Rubric score",
 };
@@ -49,7 +49,7 @@ function AutoText({
       placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)}
       className={cn(
-        "block w-full resize-none overflow-hidden border-0 bg-transparent px-0 py-1 outline-none placeholder:text-ink-3/70",
+        "block w-full resize-none overflow-hidden border-0 bg-transparent px-0 outline-none placeholder:text-mute/70",
         className
       )}
     />
@@ -73,164 +73,176 @@ export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
   };
 
   const filledOptions = row.options.filter((option) => option.label.trim()).length;
+  const displayKey = row.key || slug(row.instruction, `q${index + 1}`);
 
   return (
-    <div className="rounded-[6px] border border-line bg-panel">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="tnum text-[11px] text-ink-3">{String(index + 1).padStart(2, "0")}</span>
-          <Select value={row.type} onValueChange={(value) => changeType(value as QuestionType)}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(["noul", "choice", "score"] as QuestionType[]).map((type) => (
-                <SelectItem key={type} value={type}>
-                  {TYPE_LABEL[type]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+    <div className="card mb-3.5 p-5 transition-colors hover:border-line-2 md:px-7 md:py-[26px]">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3.5 gap-y-2">
+        <span className="w-7 shrink-0 font-serif text-[22px] italic leading-none text-accent">
+          {String(index + 1).padStart(2, "0")}
+        </span>
 
-        <div className="flex items-center gap-3">
-          <span className="tnum text-[11px] text-ink-3">
-            {row.type === "choice" && row.mode === "tick_all"
-              ? `${filledOptions || 0} questions`
-              : "1 question"}
+        <Select value={row.type} onValueChange={(value) => changeType(value as QuestionType)}>
+          <SelectTrigger aria-label={`Question ${index + 1} type`}>
+            <SelectValue />
+            {row.type === "choice" && row.mode === "tick_all" && (
+              <span className="text-mute">· tick all</span>
+            )}
+          </SelectTrigger>
+          <SelectContent>
+            {(["noul", "choice", "score"] as QuestionType[]).map((type) => (
+              <SelectItem key={type} value={type}>
+                {TYPE_LABEL[type]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <div className="ml-auto flex items-center gap-3">
+          <span
+            className="hidden font-mono text-[11px] text-mute sm:inline"
+            title="Key sent with this question"
+          >
+            {displayKey}
           </span>
           <button
             type="button"
             onClick={() => removeRow(row.id)}
-            className="text-[11.5px] text-ink-3 transition-colors hover:text-ink"
+            className="text-[12px] text-mute transition-colors hover:text-accent"
           >
             Remove
           </button>
         </div>
       </div>
 
-      <div className="px-3.5 py-3">
-        <AutoText
-          value={row.instruction}
-          onChange={(value) => updateRow(row.id, { instruction: value })}
-          ariaLabel={`Question ${index + 1} instruction`}
-          placeholder={
-            row.type === "score"
-              ? "How risky is the termination clause?"
-              : row.type === "choice"
-                ? "Which option applies here?"
-                : "Does the agreement lock the tenant in for a fixed term?"
-          }
-          className="text-[14.5px] leading-[1.45] text-ink"
-        />
+      <AutoText
+        value={row.instruction}
+        onChange={(value) => updateRow(row.id, { instruction: value })}
+        ariaLabel={`Question ${index + 1} instruction`}
+        placeholder={
+          row.type === "score"
+            ? "How risky is the termination clause?"
+            : row.type === "choice"
+              ? "Which option applies here?"
+              : "Does the agreement lock the tenant in for a fixed term?"
+        }
+        className="border-b border-transparent py-1 font-serif text-[19px] font-normal leading-[1.4] text-ink transition-colors hover:border-line focus:border-accent focus-visible:outline-none"
+      />
 
-        {row.type === "choice" && (
-          <>
-            <div className="mt-2.5 space-y-0.5">
-              {row.options.map((option, optionIndex) => (
-                <div key={option.id} className="group flex items-center gap-1.5">
-                  <span className="tnum w-3.5 shrink-0 text-[10.5px] text-ink-3">
-                    {String.fromCharCode(65 + optionIndex)}
-                  </span>
-                  <AutoText
-                    value={option.label}
-                    onChange={(value) =>
-                      updateRow(row.id, {
-                        options: row.options.map((item) =>
-                          item.id === option.id ? { ...item, label: value } : item
-                        ),
-                      })
-                    }
-                    placeholder={optionIndex === 0 ? "First option" : "Another option"}
-                    className="min-w-0 flex-1 rounded-[4px] border border-transparent px-1.5 text-[13px] leading-[1.5] text-ink transition-colors hover:border-line focus:border-line-strong"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove option ${optionIndex + 1}`}
-                    onClick={() =>
-                      updateRow(row.id, {
-                        options: row.options.filter((item) => item.id !== option.id),
-                      })
-                    }
-                    className="shrink-0 px-1 text-[13px] leading-none text-ink-3 opacity-0 transition-opacity hover:text-ink group-hover:opacity-100"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => updateRow(row.id, { options: [...row.options, newOption()] })}
-                className="ml-5 pt-1 text-[11.5px] text-ink-3 transition-colors hover:text-ink"
+      {row.type === "choice" && (
+        <>
+          <div className="mt-3.5 grid gap-1.5">
+            {row.options.map((option, optionIndex) => (
+              <div
+                key={option.id}
+                className="group flex items-center gap-3 rounded-[8px] bg-paper px-3 py-2"
               >
-                + Add option
-              </button>
-            </div>
+                <span className="w-4 shrink-0 font-mono text-[11px] text-mute">
+                  {String.fromCharCode(65 + optionIndex)}
+                </span>
+                <AutoText
+                  value={option.label}
+                  onChange={(value) =>
+                    updateRow(row.id, {
+                      options: row.options.map((item) =>
+                        item.id === option.id ? { ...item, label: value } : item
+                      ),
+                    })
+                  }
+                  ariaLabel={`Option ${String.fromCharCode(65 + optionIndex)} for question ${index + 1}`}
+                  placeholder={optionIndex === 0 ? "First option" : "Another option"}
+                  className="min-w-0 flex-1 border-b border-transparent py-0.5 text-[14px] leading-[1.4] text-ink-2 transition-colors hover:border-line-2 focus:border-accent focus-visible:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove option ${optionIndex + 1}`}
+                  onClick={() =>
+                    updateRow(row.id, {
+                      options: row.options.filter((item) => item.id !== option.id),
+                    })
+                  }
+                  className="shrink-0 px-1 text-[14px] leading-none text-mute opacity-100 transition hover:text-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => updateRow(row.id, { options: [...row.options, newOption()] })}
+              className="ml-7 mt-2 w-fit text-[12.5px] text-mute transition-colors hover:text-ink"
+            >
+              + Add option
+            </button>
+          </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
-              <ToggleGroup
-                type="single"
-                value={row.mode}
-                onValueChange={(value) => value && updateRow(row.id, { mode: value as ChoiceMode })}
-              >
-                <ToggleGroupItem value="pick_one">Pick one</ToggleGroupItem>
-                <ToggleGroupItem value="tick_all">Tick all that apply</ToggleGroupItem>
-              </ToggleGroup>
-              <p className="text-[11px] leading-[1.5] text-ink-3">
-                {row.mode === "pick_one"
-                  ? "Single-select. One option comes back."
-                  : `Sends ${filledOptions || 0} questions, one per option.`}
-              </p>
-            </div>
-          </>
-        )}
-
-        {row.type === "score" && (
-          <>
-            <div className="mt-2.5 space-y-0.5">
-              {row.levels.map((level, levelIndex) => (
-                <div key={levelIndex} className="group flex items-center gap-1.5">
-                  <span className="tnum w-3.5 shrink-0 text-[10.5px] text-ink-3">{levelIndex}</span>
-                  <AutoText
-                    value={level}
-                    onChange={(value) =>
-                      updateRow(row.id, {
-                        levels: row.levels.map((item, i) => (i === levelIndex ? value : item)),
-                      })
-                    }
-                    placeholder={levelIndex === 0 ? "Lowest level" : "Next level up"}
-                    className="min-w-0 flex-1 rounded-[4px] border border-transparent px-1.5 text-[13px] leading-[1.5] text-ink transition-colors hover:border-line focus:border-line-strong"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove level ${levelIndex}`}
-                    onClick={() =>
-                      updateRow(row.id, { levels: row.levels.filter((_, i) => i !== levelIndex) })
-                    }
-                    className="shrink-0 px-1 text-[13px] leading-none text-ink-3 opacity-0 transition-opacity hover:text-ink group-hover:opacity-100"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                disabled={row.levels.length >= MAX_LEVELS}
-                onClick={() => updateRow(row.id, { levels: [...row.levels, ""] })}
-                className={cn(
-                  "ml-5 pt-1 text-[11.5px] text-ink-3 transition-colors hover:text-ink",
-                  row.levels.length >= MAX_LEVELS && "pointer-events-none opacity-40"
-                )}
-              >
-                + Add level
-              </button>
-            </div>
-            <p className="mt-2 pl-5 text-[11px] leading-[1.5] text-ink-3">
-              Ordered lowest to highest, indexed from 0. Two to ten levels.
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
+            <ToggleGroup
+              type="single"
+              value={row.mode}
+              onValueChange={(value) => value && updateRow(row.id, { mode: value as ChoiceMode })}
+            >
+              <ToggleGroupItem value="pick_one">Pick one</ToggleGroupItem>
+              <ToggleGroupItem value="tick_all">Tick all that apply</ToggleGroupItem>
+            </ToggleGroup>
+            <p className="text-[11px] leading-[1.5] text-mute">
+              {row.mode === "pick_one"
+                ? "Single-select. One option comes back."
+                : `Sends ${filledOptions || 0} questions, one per option.`}
             </p>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
+
+      {row.type === "score" && (
+        <>
+          <div className="mt-3.5 grid gap-1.5">
+            {row.levels.map((level, levelIndex) => (
+              <div
+                key={levelIndex}
+                className="group flex items-center gap-3 rounded-[8px] bg-paper px-3 py-2"
+              >
+                <span className="w-4 shrink-0 font-mono text-[11px] text-mute">{levelIndex}</span>
+                <AutoText
+                  value={level}
+                  onChange={(value) =>
+                    updateRow(row.id, {
+                      levels: row.levels.map((item, i) => (i === levelIndex ? value : item)),
+                    })
+                  }
+                  ariaLabel={`Level ${levelIndex} for question ${index + 1}`}
+                  placeholder={levelIndex === 0 ? "Lowest level" : "Next level up"}
+                  className="min-w-0 flex-1 border-b border-transparent py-0.5 text-[14px] leading-[1.4] text-ink-2 transition-colors hover:border-line-2 focus:border-accent focus-visible:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove level ${levelIndex}`}
+                  onClick={() =>
+                    updateRow(row.id, { levels: row.levels.filter((_, i) => i !== levelIndex) })
+                  }
+                  className="shrink-0 px-1 text-[14px] leading-none text-mute opacity-100 transition hover:text-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              disabled={row.levels.length >= MAX_LEVELS}
+              onClick={() => updateRow(row.id, { levels: [...row.levels, ""] })}
+              className={cn(
+                "ml-7 mt-2 w-fit text-[12.5px] text-mute transition-colors hover:text-ink",
+                row.levels.length >= MAX_LEVELS && "pointer-events-none opacity-40"
+              )}
+            >
+              + Add level
+            </button>
+          </div>
+          <p className="mt-2 pl-7 text-[11px] leading-[1.5] text-mute">
+            Ordered lowest to highest, indexed from 0. Two to ten levels.
+          </p>
+        </>
+      )}
     </div>
   );
 }

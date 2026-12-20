@@ -8,31 +8,52 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      screens: {
+        wide: "900px",
+      },
       colors: {
-        paper: "#FAFAF7",
-        panel: "#FFFFFF",
+        paper: "#F6F2EA",
+        card: "#FBF9F4",
         ink: {
-          DEFAULT: "#16161A",
-          2: "#55555C",
-          3: "#8B8B92",
+          DEFAULT: "#1C1A17",
+          2: "#57514A",
         },
+        mute: "#8E867B",
         line: {
-          DEFAULT: "#E7E6E1",
-          strong: "#D6D5CF",
+          DEFAULT: "#E4DDD0",
+          2: "#D6CDBD",
         },
         accent: {
-          DEFAULT: "#8F4E12",
-          soft: "#F8F0E4",
+          DEFAULT: "#6E2B22",
+          soft: "#F1E4DF",
         },
+        ok: "#3F5B45",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: [
+          '"Iowan Old Style"',
+          '"Palatino Linotype"',
+          "Palatino",
+          '"Book Antiqua"',
+          "Georgia",
+          "serif",
+        ],
+        sans: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"SF Pro Text"',
+          '"Helvetica Neue"',
+          "Helvetica",
+          "Arial",
+          "sans-serif",
+        ],
+        mono: ['"SF Mono"', "ui-monospace", "Menlo", "monospace"],
       },
       borderRadius: {
-        DEFAULT: "6px",
-        md: "6px",
-        lg: "6px",
-        xl: "8px",
+        DEFAULT: "14px",
+      },
+      boxShadow: {
+        card: "inset 0 1px 0 rgba(255,255,255,.8), 0 20px 40px -32px rgba(60,40,20,.25)",
       },
     },
   },

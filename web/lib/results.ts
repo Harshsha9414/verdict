@@ -9,6 +9,8 @@ export interface NoulView {
   id: string;
   question: string;
   typeLabel: string;
+  /** Set for each option of a tick-all row so "Yes · Deposit clause" reads on its own. */
+  subject?: string;
   noul: number;
   confidence: number;
 }
@@ -34,42 +36,35 @@ export interface ScoreView {
   levels: { index: number; label: string; probability: number }[];
 }
 
-export interface GroupView {
-  kind: "group";
-  id: string;
-  question: string;
-  typeLabel: string;
-  items: { key: string; label: string; noul: number; confidence: number }[];
-}
-
-export type VerdictView = NoulView | ChoiceView | ScoreView | GroupView;
+export type VerdictView = NoulView | ChoiceView | ScoreView;
 
 function optionKey(label: string, explicit: string | undefined, index: number) {
   return explicit ?? slug(label, `option_${index + 1}`);
 }
 
 export function buildViews(run: RunSnapshot): VerdictView[] {
-  return run.rows.map((row) => {
+  const views: VerdictView[] = [];
+
+  run.rows.forEach((row) => {
     const compiled = run.compiled.filter((question) => question.rowId === row.id);
 
+    // A tick-all row compiles to one yes/no question per option. Each option is
+    // its own typed answer, so it earns its own result row and confidence.
     if (row.type === "choice" && row.mode === "tick_all") {
-      const items = compiled.map((question) => {
+      compiled.forEach((question) => {
         const option = row.options.find((item) => item.id === question.optionId);
         const answer = run.answers[question.key] as Extract<Answer, { type: "noul" }> | undefined;
-        return {
-          key: question.key,
-          label: option?.label ?? question.key,
+        views.push({
+          kind: "noul",
+          id: question.key,
+          question: row.instruction,
+          typeLabel: "Tick all that apply",
+          subject: option?.label ?? question.key,
           noul: answer?.noul ?? 0,
           confidence: answer?.confidence ?? 0,
-        };
+        });
       });
-      return {
-        kind: "group" as const,
-        id: row.id,
-        question: row.instruction,
-        typeLabel: `Tick all that apply · ${items.length} questions`,
-        items,
-      };
+      return;
     }
 
     const question = compiled[0];
@@ -80,15 +75,16 @@ export function buildViews(run: RunSnapshot): VerdictView[] {
         const key = optionKey(option.label, option.key, index);
         return { key, label: option.label, probability: answer.probabilities[key] ?? 0 };
       });
-      return {
-        kind: "choice" as const,
+      views.push({
+        kind: "choice",
         id: row.id,
         question: row.instruction,
         typeLabel: `Single choice · ${options.length} options`,
         winner: answer.choice,
         confidence: answer.confidence,
         options,
-      };
+      });
+      return;
     }
 
     if (row.type === "score" && answer && answer.type === "score") {
@@ -102,8 +98,8 @@ export function buildViews(run: RunSnapshot): VerdictView[] {
         (best, level) => (level.probability > best.probability ? level : best),
         levels[0] ?? { index: 0, probability: 0 }
       );
-      return {
-        kind: "score" as const,
+      views.push({
+        kind: "score",
         id: row.id,
         question: row.instruction,
         typeLabel: `Rubric score · ${levels.length} levels`,
@@ -111,27 +107,27 @@ export function buildViews(run: RunSnapshot): VerdictView[] {
         score: answer.score,
         confidence: answer.confidence,
         levels,
-      };
+      });
+      return;
     }
 
-    return {
-      kind: "noul" as const,
+    views.push({
+      kind: "noul",
       id: row.id,
       question: row.instruction,
       typeLabel: "Yes / no",
       noul: answer && answer.type === "noul" ? answer.noul : 0,
       confidence: answer ? answer.confidence : 0,
-    };
+    });
   });
+
+  return views;
 }
 
 export function summarise(views: VerdictView[]) {
-  const total = views.reduce((sum, view) => sum + (view.kind === "group" ? view.items.length : 1), 0);
-  const below = views.reduce((sum, view) => {
-    if (view.kind === "group") {
-      return sum + view.items.filter((item) => item.confidence < CONFIDENCE_FLOOR).length;
-    }
-    return sum + (view.confidence < CONFIDENCE_FLOOR ? 1 : 0);
-  }, 0);
-  return { total, below };
+  const total = views.length;
+  const below = views.filter((view) => view.confidence < CONFIDENCE_FLOOR).length;
+  const average =
+    total === 0 ? 0 : views.reduce((sum, view) => sum + view.confidence, 0) / total;
+  return { total, below, average };
 }
