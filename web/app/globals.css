@@ -7,7 +7,7 @@
   --card: #fbf9f4;
   --ink: #1c1a17;
   --ink2: #57514a;
-  --mute: #8e867b;
+  --mute: #6b645a;
   --line: #e4ddd0;
   --line2: #d6cdbd;
   --accent: #6e2b22;
@@ -115,6 +115,15 @@
   .tnum {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
+  }
+
+  .scroll-x {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scroll-x::-webkit-scrollbar {
+    display: none;
   }
 }
 

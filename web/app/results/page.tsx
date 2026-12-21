@@ -84,7 +84,9 @@ export default function ResultsPage() {
               <br />
               <em className="text-accent">did not complete.</em>
             </h1>
-            <p className="max-w-[540px] text-[17px] leading-[1.6] text-ink-2">{error.message}</p>
+            <p className="max-w-[540px] break-words text-[17px] leading-[1.6] text-ink-2 [overflow-wrap:anywhere]">
+              {error.message}
+            </p>
             <p className="mt-2 font-mono text-[11.5px] text-mute">{error.code}</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Button onClick={() => router.push("/questions")}>Back to questions</Button>
@@ -163,18 +165,21 @@ export default function ResultsPage() {
               <br />
               one document.
             </h1>
-            <p className="text-[17px] leading-[1.6] text-ink-2">
+            <p className="break-words text-[17px] leading-[1.6] text-ink-2 [overflow-wrap:anywhere]">
               {run.file.name}
               {pages ? ` · ${pages} pages` : ""} · {formatBytes(run.file.size)}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button type="button" variant="ghost" onClick={() => router.push("/questions")}>
               Edit questions
             </Button>
             <Button type="button" onClick={copy}>
               {copied ? "Copied" : copyFailed ? "Copy failed" : "Copy JSON"}
             </Button>
+            <span role="status" aria-live="polite" className="sr-only">
+              {copied ? "JSON copied to clipboard." : copyFailed ? "Copy failed." : ""}
+            </span>
           </div>
         </div>
 
@@ -221,8 +226,7 @@ export default function ResultsPage() {
 
         <div className="mt-6 flex flex-col gap-1.5 font-mono text-[11px] leading-[1.8] text-mute md:flex-row md:items-baseline md:justify-between">
           <p className="tnum">
-            {formatNumber(usage?.total_input_tokens ?? 0)} input tokens ({modalities || "—"}) ·{" "}
-            {formatNumber(usage?.total_output_tokens ?? 0)} output
+            {formatNumber(usage?.total_input_tokens ?? 0)} input tokens ({modalities || "—"})
           </p>
           <p className="tnum">
             Elapsed {formatNumber(run.elapsed_ms)} ms, measured by the proxy · gemini-decision-2
@@ -243,14 +247,17 @@ function RunningView({ name, meta }: { name: string; meta: string }) {
 
   return (
     <Shell step={3}>
-      <section className="screen-enter mx-auto w-full max-w-[1120px] px-[22px] pb-10 pt-[72px] wide:px-10">
+      <section
+        aria-busy="true"
+        className="screen-enter mx-auto w-full max-w-[1120px] px-[22px] pb-10 pt-[72px] wide:px-10"
+      >
         <p className="eyebrow">03 — The verdict</p>
         <h1 className="mb-2 mt-[18px] font-serif text-[clamp(40px,5.2vw,64px)] font-normal leading-[1.04] tracking-[-0.025em] text-ink">
           <em className="text-accent">Reading the file,</em>
           <br />
           one request.
         </h1>
-        <p className="text-[17px] leading-[1.6] text-ink-2">
+        <p className="break-words text-[17px] leading-[1.6] text-ink-2 [overflow-wrap:anywhere]">
           {name} · {meta}
         </p>
 
@@ -258,11 +265,13 @@ function RunningView({ name, meta }: { name: string; meta: string }) {
           <div className="sweep h-full w-1/3 bg-accent" />
         </div>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-[12px] text-mute">
+          <p role="status" aria-live="polite" className="text-[12px] text-mute">
             Reading the file and the questions in one request. Nothing is streamed, so the answers
             arrive together.
           </p>
-          <p className="tnum shrink-0 font-mono text-[12px] text-mute">{seconds.toFixed(1)} s</p>
+          <p className="tnum shrink-0 font-mono text-[12px] text-mute" aria-hidden="true">
+            {seconds.toFixed(1)} s
+          </p>
         </div>
 
         <div className="mt-8" aria-hidden="true">

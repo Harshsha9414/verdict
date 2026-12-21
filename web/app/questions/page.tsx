@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { QuestionRow } from "@/components/question-row";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
-import { compileRows, MAX_QUESTIONS, validateRows } from "@/lib/compile";
+import { compileRows, MAX_QUESTIONS, slug, validateRows } from "@/lib/compile";
 import { PRESETS, presetById } from "@/lib/presets";
 import { useVerdict } from "@/lib/store";
 import {
@@ -39,7 +39,19 @@ export default function QuestionsPage() {
   } = useVerdict();
   const [pendingPreset, setPendingPreset] = useState<string | null>(null);
 
+  // The Answers route is not in the header until a run exists, so prefetch it
+  // here; otherwise the first run sits on this screen while the route loads.
+  useEffect(() => {
+    router.prefetch("/results");
+  }, [router]);
+
   const compiled = compileRows(rows);
+  const compiledByRow = new Map<string, string[]>();
+  compiled.forEach((question) => {
+    const existing = compiledByRow.get(question.rowId);
+    if (existing) existing.push(question.key);
+    else compiledByRow.set(question.rowId, [question.key]);
+  });
   const issues = validateRows(rows);
   const fileTokens = file ? estimateFileTokens(file, resolution).tokens : 0;
   const questionTokens = estimateQuestionTokens(compiled);
@@ -58,10 +70,12 @@ export default function QuestionsPage() {
           : null;
 
   const warning =
-    blockReason ??
-    (level === "warn"
-      ? "Most of the token window — the next call this minute may fail."
-      : null);
+    rows.length === 0
+      ? null
+      : (blockReason ??
+        (level === "warn"
+          ? "Most of the token window — the next call this minute may fail."
+          : null));
 
   const warnAction: { label: string; onClick: () => void } | null = !file
     ? { label: "Add one", onClick: () => router.push("/") }
@@ -108,34 +122,41 @@ export default function QuestionsPage() {
             </p>
 
             <div className="mb-7 mt-9 flex flex-wrap items-center gap-2">
-              <h3 className="mr-2 text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+              <h3 className="w-full text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute sm:mr-2 sm:w-auto">
                 Start from
               </h3>
-              {PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  title={preset.blurb}
-                  aria-pressed={presetId === preset.id}
-                  onClick={() => onPresetClick(preset.id)}
-                  className={cn(
-                    "rounded-full border px-4 py-2 text-[13px] leading-none transition-colors",
-                    presetId === preset.id
-                      ? "border-ink bg-ink text-paper"
-                      : "border-line-2 text-ink-2 hover:border-ink hover:text-ink"
-                  )}
-                >
-                  {preset.name}
-                </button>
-              ))}
+              <div className="scroll-x flex w-full flex-nowrap gap-2 overflow-x-auto sm:w-auto sm:overflow-visible">
+                {PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.blurb}
+                    aria-pressed={presetId === preset.id}
+                    onClick={() => onPresetClick(preset.id)}
+                    className={cn(
+                      "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] leading-none transition-colors sm:px-4 sm:py-2 sm:text-[13px]",
+                      presetId === preset.id
+                        ? "border-ink bg-ink text-paper"
+                        : "border-line-2 text-ink-2 hover:border-ink hover:text-ink"
+                    )}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>
               {rows.map((row, index) => {
                 const issue = issues.find((item) => item.rowId === row.id);
+                const rowKeys = compiledByRow.get(row.id) ?? [];
+                const sentKey =
+                  row.type === "choice" && row.mode === "tick_all"
+                    ? row.key ?? slug(row.instruction, `q${index + 1}`)
+                    : rowKeys[0] ?? row.key ?? slug(row.instruction, `q${index + 1}`);
                 return (
                   <div key={row.id}>
-                    <QuestionRow row={row} index={index} />
+                    <QuestionRow row={row} index={index} sentKey={sentKey} />
                     {issue && (
                       <p className="-mt-1.5 mb-3.5 px-1 text-[11.5px] text-accent">{issue.message}</p>
                     )}
@@ -154,20 +175,22 @@ export default function QuestionsPage() {
               )}
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              <h3 className="mr-1.5 text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute">
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <h3 className="w-full text-[11px] font-medium uppercase leading-none tracking-[0.16em] text-mute sm:mr-1.5 sm:w-auto">
                 Add
               </h3>
-              {ADD_BUTTONS.map((item) => (
-                <button
-                  key={item.type}
-                  type="button"
-                  onClick={() => addRow(item.type)}
-                  className="rounded-[10px] border border-dashed border-line-2 px-4 py-2.5 text-[13px] leading-none text-ink-2 transition-colors hover:border-ink hover:text-ink"
-                >
-                  {item.label}
-                </button>
-              ))}
+              <div className="scroll-x flex flex-nowrap gap-2 overflow-x-auto sm:overflow-visible">
+                {ADD_BUTTONS.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => addRow(item.type)}
+                    className="shrink-0 whitespace-nowrap rounded-[10px] border border-dashed border-line-2 px-3 py-2 text-[12px] leading-none text-ink-2 transition-colors hover:border-ink hover:text-ink sm:px-4 sm:py-2.5 sm:text-[13px]"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -192,7 +215,10 @@ export default function QuestionsPage() {
               <dl className="text-[13px]">
                 <div className="flex justify-between gap-4 border-t border-line py-2.5">
                   <dt className="shrink-0 text-mute">Document</dt>
-                  <dd className="max-w-[62%] truncate text-right font-medium text-ink">
+                  <dd
+                    className="max-w-[62%] truncate text-right font-medium text-ink"
+                    title={file?.name}
+                  >
                     {file ? file.name : "None"}
                   </dd>
                 </div>
@@ -208,14 +234,36 @@ export default function QuestionsPage() {
 
               <Button
                 type="button"
-                className="mt-[22px] w-full"
+                className={cn(
+                  "mt-[22px] w-full",
+                  status === "running" && "disabled:bg-ink disabled:text-paper"
+                )}
                 disabled={runDisabled}
+                aria-busy={status === "running"}
+                title={blockReason ?? undefined}
                 onClick={run}
               >
+                {status === "running" && (
+                  <span
+                    className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-paper/30 border-t-paper"
+                    aria-hidden="true"
+                  />
+                )}
                 {status === "running" ? "Running…" : "Run checklist"}
               </Button>
 
-              {warning && (
+              {status === "running" && (
+                <div role="status" aria-live="polite" className="mt-3">
+                  <div className="h-[3px] w-full overflow-hidden rounded bg-line">
+                    <div className="sweep h-full w-1/3 bg-accent" />
+                  </div>
+                  <p className="mt-2 text-[12px] leading-[1.5] text-mute">
+                    Sending the file and questions in one request…
+                  </p>
+                </div>
+              )}
+
+              {warning && status !== "running" && (
                 <div className="mt-3 flex items-start justify-between gap-3 rounded-[8px] bg-accent-soft px-3 py-2.5 text-[12px] leading-[1.5] text-accent">
                   <span>{warning}</span>
                   {warnAction && (

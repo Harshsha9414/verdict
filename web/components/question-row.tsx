@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { MAX_LEVELS, slug } from "@/lib/compile";
+import { MAX_LEVELS } from "@/lib/compile";
 import { useVerdict } from "@/lib/store";
 import type { ChoiceMode, OptionDraft, QuestionType, RowDraft } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -49,14 +49,22 @@ function AutoText({
       placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)}
       className={cn(
-        "block w-full resize-none overflow-hidden border-0 bg-transparent px-0 outline-none placeholder:text-mute/70",
+        "block w-full resize-none overflow-hidden border-0 bg-transparent px-0 outline-none placeholder:text-mute",
         className
       )}
     />
   );
 }
 
-export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
+export function QuestionRow({
+  row,
+  index,
+  sentKey,
+}: {
+  row: RowDraft;
+  index: number;
+  sentKey: string;
+}) {
   const { updateRow, removeRow } = useVerdict();
 
   const changeType = (type: QuestionType) => {
@@ -73,7 +81,6 @@ export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
   };
 
   const filledOptions = row.options.filter((option) => option.label.trim()).length;
-  const displayKey = row.key || slug(row.instruction, `q${index + 1}`);
 
   return (
     <div className="card mb-3.5 p-5 transition-colors hover:border-line-2 md:px-7 md:py-[26px]">
@@ -98,17 +105,17 @@ export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
           </SelectContent>
         </Select>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex min-w-0 items-center gap-3">
           <span
-            className="hidden font-mono text-[11px] text-mute sm:inline"
-            title="Key sent with this question"
+            className="hidden min-w-0 break-all text-right font-mono text-[11px] leading-[1.4] text-mute sm:block"
+            title={`Key sent: ${sentKey}`}
           >
-            {displayKey}
+            {sentKey}
           </span>
           <button
             type="button"
             onClick={() => removeRow(row.id)}
-            className="text-[12px] text-mute transition-colors hover:text-accent"
+            className="shrink-0 text-[12px] text-mute transition-colors hover:text-accent"
           >
             Remove
           </button>
@@ -161,7 +168,7 @@ export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
                       options: row.options.filter((item) => item.id !== option.id),
                     })
                   }
-                  className="shrink-0 px-1 text-[14px] leading-none text-mute opacity-100 transition hover:text-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                  className="shrink-0 px-1 text-[14px] leading-none text-mute opacity-100 transition hover:text-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100"
                 >
                   ×
                 </button>
@@ -179,6 +186,7 @@ export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
             <ToggleGroup
               type="single"
+              aria-label={`Question ${index + 1} answer mode`}
               value={row.mode}
               onValueChange={(value) => value && updateRow(row.id, { mode: value as ChoiceMode })}
             >
@@ -220,7 +228,7 @@ export function QuestionRow({ row, index }: { row: RowDraft; index: number }) {
                   onClick={() =>
                     updateRow(row.id, { levels: row.levels.filter((_, i) => i !== levelIndex) })
                   }
-                  className="shrink-0 px-1 text-[14px] leading-none text-mute opacity-100 transition hover:text-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                  className="shrink-0 px-1 text-[14px] leading-none text-mute opacity-100 transition hover:text-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:focus-visible:opacity-100"
                 >
                   ×
                 </button>

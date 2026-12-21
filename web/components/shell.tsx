@@ -21,7 +21,7 @@ export function Shell({ step, children }: { step: 1 | 2 | 3; children: React.Rea
         <div className="mx-auto flex h-[68px] w-full max-w-[1120px] items-center justify-between gap-2 px-[22px] wide:px-10">
           <Link
             href="/"
-            className="shrink-0 font-serif text-[20px] font-medium italic leading-none tracking-[-0.01em] text-ink sm:text-[24px]"
+            className="shrink-0 font-serif text-[19px] font-medium italic leading-none tracking-[-0.01em] text-ink sm:text-[24px]"
           >
             Verdict<span className="not-italic text-accent">.</span>
           </Link>
@@ -34,11 +34,11 @@ export function Shell({ step, children }: { step: 1 | 2 | 3; children: React.Rea
               const active = index + 1 === step;
               const locked = index === 2 && answersLocked && !active;
               const className = cn(
-                "flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[11px] leading-none transition-colors sm:gap-2 sm:px-4 sm:text-[13px]",
+                "flex items-center gap-1 rounded-full px-1 py-1.5 text-[10.5px] leading-none transition-colors sm:gap-2 sm:px-4 sm:text-[13px]",
                 active
                   ? "bg-ink text-paper"
                   : locked
-                    ? "cursor-not-allowed text-mute opacity-45"
+                    ? "cursor-not-allowed text-mute"
                     : "text-mute hover:text-ink"
               );
 
@@ -51,7 +51,7 @@ export function Shell({ step, children }: { step: 1 | 2 | 3; children: React.Rea
                     title="Run the checklist first"
                     className={className}
                   >
-                    <span className="hidden font-mono text-[11px] opacity-70 sm:inline">{item.n}</span>
+                    <span className="font-mono text-[10px] opacity-75 sm:text-[11px]">{item.n}</span>
                     {item.label}
                   </button>
                 );
@@ -64,7 +64,7 @@ export function Shell({ step, children }: { step: 1 | 2 | 3; children: React.Rea
                   aria-current={active ? "step" : undefined}
                   className={className}
                 >
-                  <span className="hidden font-mono text-[11px] opacity-70 sm:inline">{item.n}</span>
+                  <span className="font-mono text-[10px] opacity-75 sm:text-[11px]">{item.n}</span>
                   {item.label}
                 </Link>
               );

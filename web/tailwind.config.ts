@@ -18,7 +18,7 @@ const config: Config = {
           DEFAULT: "#1C1A17",
           2: "#57514A",
         },
-        mute: "#8E867B",
+        mute: "#6B645A",
         line: {
           DEFAULT: "#E4DDD0",
           2: "#D6CDBD",

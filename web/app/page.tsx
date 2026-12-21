@@ -9,7 +9,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ACCEPT_ATTRIBUTE } from "@/lib/files";
 import { useVerdict } from "@/lib/store";
 import {
-  CONTEXT_WINDOW,
   estimateFileTokens,
   estimateLevel,
   HARD_STOP_TOKENS,
@@ -53,7 +52,7 @@ export default function UploadPage() {
 
   const estimate = file ? estimateFileTokens(file, resolution) : null;
   const level = estimate ? estimateLevel(estimate.tokens) : "ok";
-  const share = estimate ? Math.min(100, (estimate.tokens / CONTEXT_WINDOW) * 100) : 0;
+  const share = estimate ? Math.min(100, (estimate.tokens / HARD_STOP_TOKENS) * 100) : 0;
 
   const onPick = (picked: File | null | undefined) => {
     if (picked) setFile(picked);
@@ -145,7 +144,7 @@ export default function UploadPage() {
                 onPick(event.dataTransfer.files?.[0]);
               }}
               className={cn(
-                "drop-zone mt-10 cursor-pointer rounded-[18px] border border-dashed px-6 py-11 text-center transition-colors",
+                "drop-zone mt-10 cursor-pointer rounded-[18px] border border-dashed px-3 py-11 text-center transition-colors sm:px-6",
                 file
                   ? "border-solid border-accent"
                   : dragging
@@ -154,19 +153,19 @@ export default function UploadPage() {
               )}
             >
               <div className="doc-icon mx-auto mb-[18px]" aria-hidden="true" />
-              <p className="break-words font-serif text-[22px] font-normal leading-tight text-ink">
+              <p className="break-words [overflow-wrap:anywhere] font-serif text-[22px] font-normal leading-tight text-ink">
                 {file ? file.name : "Drop a document here"}
               </p>
-              <p className="mt-1.5 text-[13px] text-mute">
+              <p className="mt-1.5 break-words text-[13px] text-mute">
                 {file
                   ? `Ready · ${metaLine} · click to replace`
                   : "or click to browse · leaves your machine only when you run"}
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <div className="mt-5 flex flex-wrap justify-center gap-0.5 sm:gap-2">
                 {FORMATS.map((format) => (
                   <span
                     key={format}
-                    className="rounded-full border border-line px-2.5 py-1 text-[11px] leading-none text-ink-2"
+                    className="rounded-full border border-line px-1 py-1 text-[10.5px] leading-none text-ink-2 sm:px-2.5 sm:text-[11px]"
                   >
                     {format}
                   </span>
@@ -175,7 +174,7 @@ export default function UploadPage() {
             </div>
 
             {fileError && (
-              <div className="mt-5 rounded-[8px] bg-accent-soft px-4 py-3">
+              <div role="alert" className="mt-5 rounded-[8px] bg-accent-soft px-4 py-3">
                 <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-accent">
                   Not uploaded
                 </p>
@@ -198,7 +197,7 @@ export default function UploadPage() {
                     >
                       {formatNumber(estimate.tokens)}
                     </span>{" "}
-                    tokens · {share.toFixed(1)}% of the {formatNumber(CONTEXT_WINDOW)} window
+                    tokens · {share.toFixed(1)}% of the {formatNumber(HARD_STOP_TOKENS)} limit
                   </p>
                   {file.block === "document" && (
                     <div className="flex items-center gap-2">
@@ -207,6 +206,7 @@ export default function UploadPage() {
                       </span>
                       <ToggleGroup
                         type="single"
+                        aria-label="PDF resolution"
                         value={resolution}
                         onValueChange={(value) => value && setResolution(value as Resolution)}
                       >

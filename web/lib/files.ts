@@ -109,7 +109,7 @@ export function resolveMimeType(name: string, declared: string) {
 
 export const UNSUPPORTED_COPY = `This file type isn't supported.
 
-Decisions takes PDF, PNG, JPEG, WebP, HEIC, HEIF, GIF, BMP and TIFF images,
+Verdict takes PDF, PNG, JPEG, WebP, HEIC, HEIF, GIF, BMP and TIFF images,
 WAV, MP3, M4A, AAC, OGG, FLAC, Opus, AIFF and WebM audio, and
 MP4, MOV, WebM, AVI, MPEG, WMV and 3GPP video.
 
